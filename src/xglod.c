@@ -875,6 +875,22 @@ void xg_lod_node_set_node_op_split(const XGLod* lod, unsigned int node_index)
 
   \param node_index The index of the node to split.
 */
+
+/* XG_TRACE=1 runtime operation trace (Batch 2 / A2 diagnosis, session 20).
+ * Prints every split/collapse and every dependency insertion to stderr so
+ * a desync between node_states and topology collapsed-flags can be caught
+ * red-handed in the log leading up to an abort.
+ */
+static int xg_trace_enabled(void)
+{
+    static int cached = -1;
+    if (cached < 0)
+    {
+	cached = (getenv("XG_TRACE") != NULL) ? 1 : 0;
+    }
+    return cached;
+}
+
 void xg_lod_node_split(XGLod* lod, unsigned int node_index)
 {
     XGNode*      nodes;        /* temp pointer to nodes array to save pointer dereferencing */
@@ -905,13 +921,32 @@ void xg_lod_node_split(XGLod* lod, unsigned int node_index)
     xg_lod_node_set_node_op_split(lod, child0_index);
     
     /* update active_nodes list - add any other children to list */
-    xg_list_add_item_end(lod->active_nodes, child1_index);
-    lod->list_positions[child1_index] = lod->active_nodes->first;
+    /* ROOT CAUSE FIX (A2, Batch 2, session 20): this line recorded child
+     * 1's position as active_nodes->first instead of the link actually
+     * created by xg_list_add_item_end (which appends at the END). Every
+     * split therefore mis-registered its second child: when that child
+     * was later split or collapsed, the stale link (the head slot) was
+     * mutated instead - the head node silently lost its frontier slot
+     * while the SPLIT-state child stayed on the list forever. The next
+     * xg_lod_refine() reset stamped it ACTIVE; a later split then hit
+     * half_edges[edge].collapsed == false in
+     * xg_topology_edge_test_invalid_split() -> "Cannot split edge N :
+     * Edge is not collapsed" + exit(1), the A2 signature seen at
+     * wrinklehi edge 675 / wrinkle 806 / rle 3718. Both nodes in the
+     * first RESET-WIPE trace (3422, 2966) were child1 of their splits. */
+    lod->list_positions[child1_index] = xg_list_add_item_end(lod->active_nodes, child1_index);
 
     lod->node_states[child1_index] = XG_NODE_STATE_ACTIVE;
     
     /* set node op of child 1 to split */
     xg_lod_node_set_node_op_split(lod, child1_index);
+
+    if (xg_trace_enabled())
+    {
+	fprintf(stderr, "SPLIT node=%u children=%u,%u edge=%u\n",
+		node_index, child0_index, child1_index,
+		nodes[node_index].collapsed_edge_index);
+    }
 
     /* update topology */
     if (lod->update_topology)
@@ -919,15 +954,27 @@ void xg_lod_node_split(XGLod* lod, unsigned int node_index)
 	xg_topology_edge_split(lod->topology, &nodes[node_index], &nodes[child0_index], &nodes[child1_index]);
     
 	/* set the polygons that this node collapsed to active, if not already */
-	if (!lod->active_polygons[0][nodes[node_index].collapsed_polygon_indices[0]])
+	/* SENTINEL GUARD (session 20, ASAN-proven): boundary-edge
+	 * collapses keep collapsed_polygon_indices at the (unsigned)-1
+	 * default from xg_node_default (the merge-tree builder only
+	 * overwrites them for non-boundary edges), so indexing
+	 * active_polygons with them read AND WROTE one byte before the
+	 * heap block. */
 	{
-	    lod->active_polygons[0][nodes[node_index].collapsed_polygon_indices[0]] = true;
-	    lod->num_active_polygons++;
-	}
-	if (!lod->active_polygons[0][nodes[node_index].collapsed_polygon_indices[1]])
-	{
-	    lod->active_polygons[0][nodes[node_index].collapsed_polygon_indices[1]] = true;
-	    lod->num_active_polygons++;
+	    unsigned int p;
+	    for (p = 0 ; p < 2 ; p++)
+	    {
+		unsigned int poly = nodes[node_index].collapsed_polygon_indices[p];
+		if (poly == (unsigned int) -1)
+		{
+		    continue;
+		}
+		if (!lod->active_polygons[0][poly])
+		{
+		    lod->active_polygons[0][poly] = true;
+		    lod->num_active_polygons++;
+		}
+	    }
 	}
     }
     
@@ -994,6 +1041,19 @@ void xg_lod_node_collapse(XGLod* lod, unsigned int node_index, XGListLink** prot
     nodes = lod->creator->merge_tree->nodes;
     parent_index = nodes[node_index].parent_index;
 
+    if (xg_trace_enabled() && !lod->list_positions[node_index])
+    {
+	/* node_collapse on a node NOT on the active frontier: its stored
+	 * list link is stale (possibly recycled as another node's active
+	 * slot), and replace_item through it corrupts the frontier.
+	 * This is the A2 desync origin caught red-handed. */
+	fprintf(stderr, "COLLAPSE-NOTACTIVE node=%u state=%u parent=%u "
+			"parent_state=%u parent_on_list=%u\n",
+		node_index, (unsigned int) lod->node_states[node_index],
+		parent_index, (unsigned int) lod->node_states[parent_index],
+		lod->list_positions[parent_index] != NULL);
+    }
+
     /* make sure this node is not a root, they cant be collapsed */
     if (xg_node_is_root(&nodes[node_index]))
     {
@@ -1033,23 +1093,37 @@ void xg_lod_node_collapse(XGLod* lod, unsigned int node_index, XGListLink** prot
 	lod->node_states[child_index] = XG_NODE_STATE_COLLAPSE;
     }
     
+    if (xg_trace_enabled())
+    {
+	fprintf(stderr, "COLLAPSE node=%u into parent=%u edge=%u\n",
+		node_index, parent_index,
+		nodes[parent_index].collapsed_edge_index);
+    }
+
     /* update topology */
     if (lod->update_topology)
     {
 	xg_topology_edge_collapse(lod->topology, nodes + parent_index);
     
 
-	/* make the first collapsed polygon index inactive, if not already */
-	if (lod->active_polygons[0][nodes[parent_index].collapsed_polygon_indices[0]])
+	/* make the collapsed polygons inactive, if not already */
+	/* SENTINEL GUARD (session 20, ASAN-proven): see the matching
+	 * guard in xg_lod_node_split for why -1 is possible here. */
 	{
-	    lod->num_active_polygons--;
-	    lod->active_polygons[0][nodes[parent_index].collapsed_polygon_indices[0]] = false;
-	}
-
-	if (lod->active_polygons[0][nodes[parent_index].collapsed_polygon_indices[1]])
-	{
-	    lod->num_active_polygons--;
-	    lod->active_polygons[0][nodes[parent_index].collapsed_polygon_indices[1]] = false;
+	    unsigned int p;
+	    for (p = 0 ; p < 2 ; p++)
+	    {
+		unsigned int poly = nodes[parent_index].collapsed_polygon_indices[p];
+		if (poly == (unsigned int) -1)
+		{
+		    continue;
+		}
+		if (lod->active_polygons[0][poly])
+		{
+		    lod->num_active_polygons--;
+		    lod->active_polygons[0][poly] = false;
+		}
+	    }
 	}
     }
 
@@ -1179,6 +1253,10 @@ static unsigned int split_nodes_list(XGLod* lod, XGList* split_nodes, XGInstrume
 	*/
 	if (lod->node_states[split_node_index] == XG_NODE_STATE_SPLIT)
 	{
+	    if (xg_trace_enabled())
+	    {
+		fprintf(stderr, "SKIP-ALREADY node=%u\n", split_node_index);
+	    }
 	    XG_DEBUGPRINT("already split node %u, skipping\n",
 			  split_node_index);
 	    xg_instrumentation_increment_double_split(ins);
@@ -1198,6 +1276,11 @@ static unsigned int split_nodes_list(XGLod* lod, XGList* split_nodes, XGInstrume
 	*/
 	if (lod->node_states[split_node->parent_index] != XG_NODE_STATE_SPLIT)
 	{
+	    if (xg_trace_enabled())
+	    {
+		fprintf(stderr, "INS-PARENT parent=%u for=%u\n",
+			split_node->parent_index, split_node_index);
+	    }
 	    XG_DEBUGPRINT("INSERTION : %u (%s) depends on parent %u (%s)\n",
 			  split_node_index,
 			  xg_define_translate(lod->node_states[split_node_index]),
@@ -1219,6 +1302,12 @@ static unsigned int split_nodes_list(XGLod* lod, XGList* split_nodes, XGInstrume
 	*/
 	if (lod->update_topology)
 	{
+	    if (xg_trace_enabled())
+	    {
+		fprintf(stderr, "TEST node=%u edge=%u state=%u\n",
+			split_node_index, split_node->collapsed_edge_index,
+			(unsigned int) lod->node_states[split_node_index]);
+	    }
 	    invalid_split = xg_topology_edge_test_invalid_split(lod->topology, split_node->collapsed_edge_index);
 	    
 	    /*
@@ -1237,7 +1326,53 @@ static unsigned int split_nodes_list(XGLod* lod, XGList* split_nodes, XGInstrume
 			      split_node_index,
 			      dependent_node);
 		
+		/* A2 cycle guard (Batch 2, session 20): if the node this
+		 * split depends on has ALREADY been visited/queued in this
+		 * list and could not be resolved, inserting it again
+		 * produces an infinite ping-pong of dependency insertions
+		 * (observed: 23825 <-> 23903 alternating until the list
+		 * walk aborts with "walked too long"). Defer instead:
+		 * leave this node unsplit for this pass; its state stays
+		 * ACTIVE so a later refine pass may retry it once other
+		 * splits have progressed. */
+		{
+		    XGListLink* scan;
+		    bool dependency_already_queued = false;
+
+		    for (scan = split_nodes->first ;
+			 scan && scan != iterator->next ;
+			 scan = scan->next)
+		    {
+			if (scan->item == dependent_node)
+			{
+			    dependency_already_queued = true;
+			    break;
+			}
+		    }
+
+		    if (dependency_already_queued)
+		    {
+			xg_instrumentation_increment_edge_dependent_split(ins);
+
+			if (xg_trace_enabled())
+			{
+			    fprintf(stderr, "DEFER-CYCLE node=%u dep=%u already-queued\n",
+				    split_node_index, dependent_node);
+			}
+
+			iterator = iterator->next;
+			continue;
+		    }
+		}
+
 		xg_instrumentation_increment_edge_dependent_split(ins);
+
+		if (xg_trace_enabled())
+		{
+		    fprintf(stderr, "INS-EDGE dep=%u for=%u via-edge=%u own-edge=%u\n",
+			    dependent_node, split_node_index, invalid_split,
+			    split_node->collapsed_edge_index);
+		}
 		
 #if 0
 		/* debug */
@@ -1505,6 +1640,15 @@ unsigned int xg_lod_refine(XGLod* lod, const XGView* view, XGInstrumentation* in
     */
     for (iterator = lod->active_nodes->first ; iterator ; iterator = iterator->next)
     {
+	if (xg_trace_enabled() &&
+	    lod->node_states[iterator->item] != XG_NODE_STATE_ACTIVE &&
+	    lod->node_states[iterator->item] != XG_NODE_STATE_ACTIVESTABLE)
+	{
+	    /* an active-list member that is not ACTIVE: SPLIT or COLLAPSE
+	     * state on the frontier is the desync this trace hunts (A2) */
+	    fprintf(stderr, "RESET-WIPE node=%u state=%u (frontier member not ACTIVE)\n",
+		    iterator->item, (unsigned int) lod->node_states[iterator->item]);
+	}
 	lod->node_states[iterator->item] = XG_NODE_STATE_ACTIVE;
 	lod->node_ops[iterator->item] = XG_OP_UNKNOWN;
     }
@@ -2417,7 +2561,11 @@ bool xg_lod_test(const XGLod* lod)
 	    {
 		current_face = lod->topology->half_edges[i].left_face;
 
-		if (lod->active_polygons[current_face])
+		/* LAYER-TYPO FIX (session 20, ASAN-proven): this indexed the
+		 * bool* layer array itself with a face index instead of the
+		 * bitmap row - a heap overread in the library's own test
+		 * routine. Every other site uses active_polygons[0][face]. */
+		if (lod->active_polygons[0][current_face])
 		{
 		    polygon_vertices = xg_topology_edge_get_polygon_vertices(lod->topology, i);
 

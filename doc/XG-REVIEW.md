@@ -46,7 +46,7 @@ returns a new list; XGList's version aborts. Every `add_item_*` call site that r
 on GLib semantics is broken. The same pattern also breaks `update_visible_nodes` /
 `update_visible_edges`, which set `visible_nodes = NULL` then add into it.
 
-### A2. `xg_lod_node_split()` on a root of the lowest LOD terminates the process — EMPIRICALLY PROVEN
+### A2. Frontier bookkeeping corruption in `xg_lod_node_split()` — ROOT-CAUSED + FIXED (Batch 2, session 20); open-boundary bottom-up residual remains
 Splitting the highest-indexed root (node 8168, children 8167/8155) of a 23-root model's
 lowest LOD triggers the dependent-split cascade (`xglod.c` split path walks
 `xg_merge_tree_generation_n_children_all` and `split_nodes_list`), the process prints a
@@ -71,6 +71,59 @@ The SLOD refine path is broken for every model tried; whether A2
 where the viewpoint walk leads. The session-20 animated sweeps neither
 cause nor worsen this: the per-tick call order is identical to the 2007
 synchronous loop.
+
+**RESOLUTION (Batch 2, session 20).** Instrumented the split/collapse
+machinery behind a new `XG_TRACE=1` facility in `xglod.c` (SPLIT /
+COLLAPSE / TEST / INS-PARENT / INS-EDGE / RESET-WIPE traces) and built a
+headless anchor probe (`doc/probes/xg_slod_probe.c`, 360-angle SLOD
+orbit with post-orbit `xg_lod_test` + `xg_topology_test`). The traces
+caught the culprit red-handed:
+
+* **ROOT CAUSE (one line):** `xg_lod_node_split()` appended child1 to
+  `active_nodes` but recorded `list_positions[child1] =
+  active_nodes->first` instead of the link returned by
+  `xg_list_add_item_end`. Every split mis-registered its second child;
+  when that child was later split/collapsed the operation mutated the
+  *head* slot instead - the head node silently lost its frontier slot
+  and the SPLIT-state child stayed on the list forever (traced: nodes
+  3422 and 2966, both child1 of recent splits, stamped back ACTIVE by
+  refine's reset, then re-split -> `Cannot split edge ... : Edge is not
+  collapsed` + exit). Fixed by storing the returned link.
+
+* **CYCLE GUARD** added to `split_nodes_list()`: a split whose
+  edge-dependency node is already queued earlier in the same list is
+  deferred instead of re-inserted (the 2007 code ping-ponged 23825 <->
+  23903 until `xg_topology_walk_next` aborted with "walked too long").
+
+* **Verification:** the SLOD orbit probe now survives all 360 angles on
+  wrinklehi/wrinkle/torus/rle (active nodes collapse 2048->520,
+  4096->35: the self-validating LOD genuinely works now), with zero
+  frontier violations under XG_TRACE and 32-bit ASAN-clean
+  (`tools/build_asan_slod_probe.sh`). The bottom-up `b`/`v` keys and the
+  rewritten `xg_split_probe` (now exercising `xg_lod_refine_add_detail`
+  with per-step frontier invariants) PASS on all closed models.
+
+* **REMAINING (open half of A2):** on the open-boundary `rle` model,
+  `xg_lod_refine_add_detail()` still corrupts a vertex ring: its
+  candidate filter (`xg_topology_edge_test_invalid_split`'s four
+  neighbours) does not cover rings severed around boundary opposites,
+  and the direct `xg_lod_node_split()` then dies in
+  `xg_topology_walk_next` ("walked too long"). This is the same 2007
+  defect behind the `#if 0` bottom-up branch in `xg_model_get_LOD()`
+  ("this causes segfaults sometimes") - closed models no longer trigger
+  it; open-boundary bottom-up walks still can. A boundary-aware
+  candidate guard (or boundary-aware ring walk) is the remaining work.
+
+**Also fixed while ASAN-proving the above (latent since 2007):**
+* B7: `xg_lod_node_split()`/`xg_lod_node_collapse()` indexed
+  `active_polygons[0][...]` with the `(unsigned)-1` sentinel kept in
+  `collapsed_polygon_indices` for boundary-edge collapses
+  (`xg_node_default` sets -1; the merge-tree builder overwrites only for
+  non-boundary edges) -> 1-byte heap **read and write** before the
+  bitmap. Guarded at all four sites.
+* D-class: `xg_lod_test()` read `active_polygons[face]` (the bool* layer
+  array) instead of `active_polygons[0][face]` - a heap overread inside
+  the library's own test routine; fixed.
 
 ### A3. `xg_lod_default()` segfaults when `merge_tree == NULL`
 `xglod.c:159` dereferences `lod->creator->merge_tree->num_nodes`; `lod->creator` is NULL

@@ -14,7 +14,19 @@ from session 18, or any .xgm model):
         -Wl,-rpath,$HOME/working/clean/lib -Wl,-rpath,$P -o /tmp/xgtest1
     (same for xg_split_probe.c -> /tmp/xgtest2)
 
-Current expectations (post batch-1 fixes):
+Current expectations (post batch-1 + batch-2 fixes):
 - xg_silhouette_probe: full build->refine->get_mesh, silhouette set ==
   brute-force oracle set, exit 0 (A1 was: "adding item to null list", exit 1)
-- xg_split_probe: STILL "(1000) ..." split_nodes dump, exit 1 (A2 = batch 2)
+- xg_slod_probe (batch-2 anchor): headless 360-angle SLOD orbit via
+  xg_lod_refine + post-orbit lod/topology tests. exit 0 on ALL models
+  (before the batch-2 ->first fix: aborted ~angle 1-82 with
+  "Cannot split edge N : Edge is not collapsed", wrinklehi edge 675).
+- xg_split_probe (rewritten batch-2): xg_lod_refine_add_detail bottom-up
+  cascade with per-step frontier invariants. exit 0 + "PASS" on closed
+  models (wrinklehi/wrinkle/torus). KNOWN open A2 half: exit 1 +
+  walk_next "walked too long" on the OPEN-BOUNDARY rle model
+  (boundary-adjacent ring corruption in refine_add_detail; the 2007
+  defect behind the #if 0 branch of xg_model_get_LOD).
+- Debug facility: XG_TRACE=1 on any libXG program prints
+  SPLIT/COLLAPSE/TEST/INS-PARENT/INS-EDGE/DEFER-CYCLE/RESET-WIPE
+  operations to stderr (see src/xglod.c).

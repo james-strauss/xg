@@ -370,7 +370,9 @@ struct XGShadowVolume
 /* xg_list_link */
 XGListLink* xg_list_link_new(void);
 void xg_list_link_delete(XGListLink* link);
-XGListLink* xg_list_link_copy(XGListLink* dest, const XGListLink* const src);
+/* xg_list_link_copy() deleted session 21: exported but zero callers in
+   library, demos and probes (the review's B2 'aliasing splice' myth was
+   a misattribution of this dead helper; see XG-REVIEW.md B2). */
 XGListLink* xg_list_link_default(XGListLink* link);
 void xg_list_link_print_debug(const XGListLink* link);
 

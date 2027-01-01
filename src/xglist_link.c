@@ -20,10 +20,8 @@ void xg_list_link_delete(XGListLink* link)
     free(link);
 }
 
-XGListLink* xg_list_link_copy(XGListLink* dest, const XGListLink* const src)
-{
-    return (XGListLink*)memcpy(dest, src, sizeof(XGListLink));
-}
+/* xg_list_link_copy() deleted session 21: exported since 2007 with zero
+   callers; see XG-REVIEW.md B2 for the myth it once fed. */
 
 XGListLink* xg_list_link_default(XGListLink* link)
 {

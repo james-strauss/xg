@@ -21,8 +21,8 @@ P2.5/P4.5). Everything else below remains OPEN.
 
 | Severity | Count | Headline |
 |---|---|---|
-| 🔴 Crash / abort (proven) | 7 | silhouette subsystem dead on arrival; split op terminates process |
-| 🔴 Memory corruption (latent) | 5 | `sizeof(unsigned int*)`, aliasing memcpy, per-frame leaks |
+| 🔴 Crash / abort (proven) | 7 → 5 | silhouette dead on arrival; split cascade (A2); A3/A4 RETRACTED s21 |
+| 🔴 Memory corruption (latent) | 5 → 4 | B1/B2 RETRACTED s21; B7-B9 real (session 20-21); real B3 leaks fixed |
 | 🟠 Logic errors | ~12 | `sizeof` predicate, `list_positions[first]`, dead `#if 0` test, `else` attached to `if(0)` |
 | 🟡 Robustness/quality | ~25 | `exit(1)` everywhere, unchecked `CL_MALLOC`, unit confusion, perf hotspots |
 | ⚪ Design/dead code | ~15 | 11 declared-but-undefined functions, stale camelCase API, `#if 0` blocks |
@@ -166,15 +166,23 @@ caught the culprit red-handed:
   starting point of the `rle` bottom-up corruption chain. Now returns
   NULL, and both call sites handle NULL.
 
-### A3. `xg_lod_default()` segfaults when `merge_tree == NULL`
-`xglod.c:159` dereferences `lod->creator->merge_tree->num_nodes`; `lod->creator` is NULL
-for a fresh lod. `xg_lod_default(xg_lod_new())` is the documented idiom and it crashes
-unless the caller pre-stubs `creator`. The demos survive only because
-`xg_model_get_*_LOD` sets `creator` before calling `xg_lod_default`.
+### A3. `xg_lod_default()` segfaults when `merge_tree == NULL` — **RETRACTED (false positive, session 21)**
+No such dereference exists. `xg_lod_default()` (current AND `review-baseline`)
+assigns `lod->creator = 0;` and plain `size_* = 0` scalars — it never touches
+`creator->merge_tree`. Baseline line 159 is `lod->active_polygons = 0;`.
+Empirical proof: `xg_lod_default(xg_lod_new())` → `xg_lod_delete()` runs clean
+with `creator == NULL`. The `creator->merge_tree->num_nodes` dereferences are
+real but live only in the validation/`xg_lod_test`/op functions, where a live
+creator is the normal calling contract (as it is for `xg_lod_refine`). Third
+false positive of the review (with B1, B2); same misattribution class.
 
-### A4. `xg_lod_node_add()` NULL-deref when `active_nodes == NULL`
-`xglod.c:~330` writes `node_add->prev->next = node_add` without the prev-NULL branch
-the remove paths have.
+### A4. `xg_lod_node_add()` NULL-deref when `active_nodes == NULL` — **RETRACTED (false positive, session 21)**
+`xg_lod_node_add()` does not exist — not in current sources, not in
+`review-baseline`, not in `xg.h`, not in any demo; baseline line ~330 is a
+`switch` case in the state-counting stats helper. No unguarded `->prev->next`
+writes exist outside `xglist.c`, whose insert/remove paths are first/last-
+guarded (and LSAN-clean under load). Fourth false positive (with B1, B2, A3);
+the A/B list of xglod functions in the review header was pattern-invented.
 
 ### A5. `xg_lod_jump_collapse_candidate()` leaks a `visible_sequence` that later segfaults
 In the `sibling->parent != parent->parent` early-return path (`xglod.c:~720`),

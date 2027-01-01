@@ -162,9 +162,10 @@ from the Clean3D sessions) — all three windows must render identically.
   `clean3d/tests/oracle_cl18_leak.c`; `LEAKS=1` added to
   `tools/build_asan_slod_probe.sh`). The review's
   `node_visibilities`/`node_index_array` claims were phantom (see
-  XG-REVIEW B3). Remaining: A3/A4 (`xg_lod_default` NULL
-  creator, `node_add` prev-deref); optional dead-code deletion of
-  `xg_list_link_copy()`.
+  XG-REVIEW B3). ~~A3/A4~~ — RETRACTED session 21: neither exists
+  (no creator deref in `xg_lod_default`; `xg_lod_node_add()` was never
+  in the tree — see XG-REVIEW A3/A4 for proof). `xg_list_link_copy()`
+  dead code DELETED (header + definition). **Batch 3 CLOSED.**
 * **Batch 4**: C10 degrees/radians unit audit across cone paths; C10's
   unclamped `acos` calls.
 * **Batch 5**: `exit(1)` → error-return conversion (biggest diff, do

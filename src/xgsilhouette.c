@@ -1194,11 +1194,16 @@ void xg_silhouette_refine(XGSilhouette* sil)
     CL_FUNCEXIT();
 }
 
-/* xgSilhouetteGetMesh(): modifies the mesh parameter so that it contains
- * a pointer to the mesh vertices, and a primitive set containing GL_LINES
- * which make up the current silhouette of the model.  The mesh parameter
- * should already be created with clDefaultMesh( clNewMesh() ). */
-void xgSilhouetteGetMesh(XGSilhouette* sil, CLmesh* mesh)
+/* xg_silhouette_get_mesh(): modifies the mesh parameter so that it
+ * contains a pointer to the mesh vertices, and a primitive set containing
+ * GL_LINES which make up the current silhouette of the model.  The mesh
+ * parameter should already be created with clDefaultMesh( clNewMesh() ).
+ *
+ * WARNING (unchanged behaviour, documented): this function ALIASES the
+ * model's vertex array into mesh->vertices. The mesh does not own those
+ * vertices: do not let clClearMesh/clDeleteMesh free them while the
+ * owning XGModel is still expected to use them. */
+void xg_silhouette_get_mesh(XGSilhouette* sil, CLmesh* mesh)
 {
     XGListLink*  iterator;
     unsigned int indice_count;
@@ -1305,7 +1310,7 @@ void xgSilhouetteGetMesh(XGSilhouette* sil, CLmesh* mesh)
 }
 
 
-void xgSilhouetteSetViewPosition(XGSilhouette* sil, const CLvertex* pos)
+void xg_silhouette_set_view_position(XGSilhouette* sil, const CLvertex* pos)
 {
     /* check silhouette struct args */
     if (!sil)
@@ -1324,7 +1329,7 @@ void xgSilhouetteSetViewPosition(XGSilhouette* sil, const CLvertex* pos)
     clCopyVertex(&sil->view_cone->origin, pos);
 }
 
-void xgSilhouetteSetViewDirection(XGSilhouette* sil, const CLnormal* dir)
+void xg_silhouette_set_view_direction(XGSilhouette* sil, const CLnormal* dir)
 {
     /* check silhouette struct args */
     if (!sil)
@@ -1343,7 +1348,7 @@ void xgSilhouetteSetViewDirection(XGSilhouette* sil, const CLnormal* dir)
     clCopyNormal(&sil->view_cone->direction, dir);
 }
 
-void xgSilhouetteSetViewHalfAngle(XGSilhouette *sil, float half_angle)
+void xg_silhouette_set_view_half_angle(XGSilhouette *sil, float half_angle)
 {
     /* check silhouette struct args */
     if (!sil)
@@ -1360,4 +1365,32 @@ void xgSilhouetteSetViewHalfAngle(XGSilhouette *sil, float half_angle)
 
     /* set view cone half angle */
     sil->view_cone->half_angle = half_angle;
+}
+
+/*
+  Deprecated camelCase entry points (P4, doc/FIX-PLAN.md).
+
+  These stale pre-snake_case names were the only implementations while
+  xg.h declared the snake_case ones - declared nowhere, defined nowhere
+  the header knew about. The real code now lives in the snake_case
+  functions; these forwarding wrappers remain for any out-of-tree caller.
+*/
+void xgSilhouetteGetMesh(XGSilhouette* sil, CLmesh* mesh)
+{
+    xg_silhouette_get_mesh(sil, mesh);
+}
+
+void xgSilhouetteSetViewPosition(XGSilhouette* sil, const CLvertex* pos)
+{
+    xg_silhouette_set_view_position(sil, pos);
+}
+
+void xgSilhouetteSetViewDirection(XGSilhouette* sil, const CLnormal* dir)
+{
+    xg_silhouette_set_view_direction(sil, dir);
+}
+
+void xgSilhouetteSetViewHalfAngle(XGSilhouette* sil, float half_angle)
+{
+    xg_silhouette_set_view_half_angle(sil, half_angle);
 }

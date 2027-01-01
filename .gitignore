@@ -13,3 +13,6 @@ demos/build/
 
 # local doxygen overrides
 doxygen_local.conf
+
+# local demo models (regenerate: see README / session notes)
+data/

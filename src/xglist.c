@@ -30,6 +30,14 @@ void xg_list_delete(XGList* list)
     XGListLink* current;
     XGListLink* temp;
 
+    /* QUIRK FIX A7 (doc/XG-REVIEW.md): deleting a NULL list was a
+     * NULL-deref inside xg_list_test(). Callers legitimately use
+     * delete-then-recreate; make delete(NULL) a no-op. */
+    if (!list)
+    {
+	return;
+    }
+
     if (!xg_list_test(list))
     {
 	CL_ERROR("list failed test\n");

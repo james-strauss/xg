@@ -291,8 +291,7 @@ findings previously recorded there: XX-01..XX-04 (XX-04 resolved -> IO-17).
   is initialised first). OPEN.
 - `demos/xgshadowvolume.c` does not use shadow volumes at all (its window
   title is literally "xgmshadow"); the real shadow-volume demo is
-  `demos/xgmasshadow`... `demos/xgmshadow.c`. Naming trap, documented in
-  README. OPEN (cosmetic).
+  `demos/xgmshadow.c`. Naming trap, documented in README. OPEN (cosmetic).
 - The three silhouette demos' private `is_silhouette_edge()` copies were
   lifted into the library as `xg_topology_silhouette_edges()` and deleted
   from the demos (FIX-PLAN P2.5/P4.5); equivalence verified by 1081-line

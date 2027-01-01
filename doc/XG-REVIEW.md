@@ -309,3 +309,9 @@ findings previously recorded there: XX-01..XX-04 (XX-04 resolved -> IO-17).
   `data/wrinkle.xgm` (harmonic-3 torus, counts 64-122 changing with
   every light angle); `tools/silcount <model.xgm>` prints the
   count-versus-light-position table.
+- Synchronous sweeps: the 'n' (and 'm'/'b') light sweeps looped all 1080
+  angles INSIDE the GLUT keyboard callback; GLUT cannot repaint during a
+  callback, so users saw the light teleport to the final position with
+  1081 silently-computed updates in the terminal. FIXED for 'n' in
+  xgsilhouette (now a glutTimerFunc state machine, one animated angle
+  per 16 ms tick, ~18 s full sweep); 'm'/'b' still synchronous.

@@ -657,7 +657,12 @@ void               xg_instrumentation_increment_visible_parent_collapse(XGInstru
 void               xg_instrumentation_increment_collapse(XGInstrumentation* ins);
 void               xg_instrumentation_calc_stats(unsigned int num_samples, unsigned int* samples);
 void               xg_instrumentation_calc_stats_float(unsigned int num_samples, float* samples);
+/* Returns a malloc'ed current time; the CALLER must free() it
+ * (the demos historically leaked one pair per measured operation). */
 struct timeval*    xg_instrumentation_get_time(void);
+/* Elapsed time end-start in MILLISECONDS (pre-reconstruction this
+ * returned microseconds despite every caller labelling ms; fixed
+ * session 20, see src/xginstrumentation.c). */
 unsigned int       xg_instrumentation_calc_time(struct timeval* end, struct timeval* start);
 
 /* xg.c */

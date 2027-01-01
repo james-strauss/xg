@@ -83,6 +83,9 @@ static void refine_xglod(unsigned int angle)
     /* calc elapsed time */
     elapsed_time = xg_instrumentation_calc_time(end_time, start_time);
 
+    free(start_time);
+    free(end_time);
+
 #if 0
     /* debug print */
     printf("%u %u\n",
@@ -169,6 +172,11 @@ static unsigned int update_silhouette(unsigned int angle)
 
     /* calc elapsed time */
     elapsed_time = xg_instrumentation_calc_time(end_time, start_time);
+
+    /* the gettimeofday wrappers are malloc'ed (see xg.h); the original
+     * leaked a pair per measured operation */
+    free(start_time);
+    free(end_time);
 
 #if 1
     /* debug print */
@@ -500,6 +508,75 @@ void display(void)
     //glutPostRedisplay();
 }
 
+/* Animated light sweep (session 20, user-reported): the old 'n' handler
+ * looped all 1080 angles synchronously inside the keyboard callback.
+ * GLUT cannot repaint while a callback is running, so every intermediate
+ * position was computed but only the final one was ever displayed. The
+ * sweep is now driven by glutTimerFunc, one angle per tick, so each
+ * intermediate silhouette actually appears on screen.
+ */
+static bool         sweep_active = false;
+static unsigned int sweep_axis   = 0;   /* 0=XY 1=XZ 2=YZ */
+static unsigned int sweep_angle  = 0;
+
+static void sweep_place_light(void)
+{
+    float a = CL_DEG2RAD(sweep_angle);
+
+    if (sweep_axis == 0)
+    {
+	light->position[0] = sin(a);
+	light->position[1] = cos(a);
+	light->position[2] = 0.0f;
+    }
+    else if (sweep_axis == 1)
+    {
+	light->position[0] = sin(a);
+	light->position[1] = 0.0f;
+	light->position[2] = cos(a);
+    }
+    else
+    {
+	light->position[0] = 0.0f;
+	light->position[1] = sin(a);
+	light->position[2] = cos(a);
+    }
+}
+
+static void sweep_tick(int value)
+{
+    static const char* names[3] = { "XY", "XZ", "YZ" };
+
+    (void)value;
+
+    sweep_place_light();
+
+    update_silhouette(sweep_angle);
+
+    glutPostRedisplay();
+
+    sweep_angle++;
+    if (sweep_angle >= 360)
+    {
+	sweep_angle = 0;
+	sweep_axis++;
+
+	if (sweep_axis >= 3)
+	{
+	    sweep_active = false;
+	    sweep_axis = 0;
+	    printf("sweep complete\n");
+	    fflush(stdout);
+	    return;
+	}
+
+	printf("%s\n", names[sweep_axis]);
+	fflush(stdout);
+    }
+
+    glutTimerFunc(16, sweep_tick, 0);
+}
+
 static void keyboard(unsigned char key, int x, int y)
 {
     switch ((int) key)
@@ -624,49 +701,16 @@ static void keyboard(unsigned char key, int x, int y)
 
 	/* do 3 orbits */
     case 'n':
+	if (sweep_active)
 	{
-	    unsigned int angle;
-	
-	    printf("XY\n");
-    
-	    for (angle = 0 ; angle < 360 ; angle++)
-	    {
-		/* create a camera position */
-		light->position[0] = sin(CL_DEG2RAD(angle));
-		light->position[1] = cos(CL_DEG2RAD(angle));
-		light->position[2] = 0.0f;
-
-		/* update silhouette */
-		update_silhouette(angle);
-	    }
-
-	    printf("XZ\n");
-	    
-	    for (angle = 0 ; angle < 360 ; angle++)
-	    {
-		/* create a camera position */
-		light->position[0] = sin(CL_DEG2RAD(angle));
-		light->position[1] = 0.0f;
-		light->position[2] = cos(CL_DEG2RAD(angle));
-
-		/* update silhouette */
-		update_silhouette(angle);
-	    }
-
-	    printf("YZ\n");
-	    
-	    for (angle = 0 ; angle < 360 ; angle++)
-	    {
-		/* create a camera position */
-		light->position[0] = 0.0f;
-		light->position[1] = sin(CL_DEG2RAD(angle));
-		light->position[2] = cos(CL_DEG2RAD(angle));
-
-		/* update silhouette */
-		update_silhouette(angle);
-	    }
+	    break;
 	}
-
+	sweep_active = true;
+	sweep_axis = 0;
+	sweep_angle = 0;
+	printf("XY\n");
+	fflush(stdout);
+	glutTimerFunc(1, sweep_tick, 0);
 	break;
 
 	/* do an orbit using slod */

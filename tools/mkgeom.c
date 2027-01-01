@@ -57,7 +57,7 @@ int main(int argc, char** argv)
 
     if (argc < 3)
     {
-        printf("usage: mkgeom <torus|wrinkle> <output.xgm>\n");
+        printf("usage: mkgeom <torus|wrinkle|wrinklehi> <output.xgm>\n");
         return 1;
     }
 
@@ -70,6 +70,11 @@ int main(int argc, char** argv)
     else if (strcmp(argv[1], "wrinkle") == 0)
     {
         shape.R = 1.6; shape.r0 = 0.55; shape.major = 30; shape.minor = 15;
+        shape.wrinkle = 3; shape.amp = 0.38;
+    }
+    else if (strcmp(argv[1], "wrinklehi") == 0)
+    {
+        shape.R = 1.6; shape.r0 = 0.55; shape.major = 64; shape.minor = 32;
         shape.wrinkle = 3; shape.amp = 0.38;
     }
     else

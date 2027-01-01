@@ -530,5 +530,11 @@ struct timeval* xg_instrumentation_get_time(void)
 
 unsigned int xg_instrumentation_calc_time(struct timeval* end, struct timeval* start)
 {
-    return ((end->tv_sec - start->tv_sec) * 1000000) + (end->tv_usec - start->tv_usec);
+    /* QUIRK FIX (session 20): this returned MICROseconds (the *1000000)
+     * while every caller in demos/ printed the result with a "%u ms"
+     * label - timings were reported 1000x inflated (an ~1ms silhouette
+     * recompute displayed as "1145ms"). Compute exact microseconds,
+     * return milliseconds. */
+    return (((end->tv_sec - start->tv_sec) * 1000000) +
+            (end->tv_usec - start->tv_usec)) / 1000;
 }

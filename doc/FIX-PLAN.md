@@ -1,0 +1,124 @@
+# XG Fix Plan — Batch 1: Revive the Silhouette Subsystem
+
+**Status: PLANNED — not yet implemented.**
+Baseline commit: `c955b4e` (tag this as `review-baseline` before any fix
+lands). Findings referenced as IDs from `doc/XG-REVIEW.md`.
+
+## 1. Strategy (how this differs from the Clean3D approach)
+
+The Clean3D reconstruction is byte-frozen against binary oracles and needs
+a faithful/clean dual-build. **XG has no binary oracle** — the repository
+*is* the original source. Here a fix means editing the library in place;
+git history and `doc/XG-REVIEW.md` preserve the buggy behaviour for
+reference. No `CL3D_CLEAN`-style mechanism is needed.
+
+Safety argument for picking the silhouette subsystem first:
+
+* It is the review's ranked fix #1 (finding A1): `xg_silhouette_build()`
+  aborts *every single time* — `xglist.c:358` "adding item to null list"
+  (reproduced, `doc/probes/xg_silhouette_probe.c`).
+* **Blast radius is zero**: no demo and no library file calls
+  `xg_silhouette_build/refine/delete` or the `xgSilhouette*` functions.
+  The `demos/xgsilhouette.c` viewer implements its own silhouette logic
+  through `XGView` and never touches this subsystem. An entire public API
+  has been dead-on-arrival since the GList→XGList port (~2005).
+* Several latent bugs in the same file (B1, B4, B5, C2) only become
+  *live* once A1 is fixed, so they must be fixed in the same batch.
+
+## 2. Scope — what changes
+
+### P1. Core list hardening (`src/xglist.c`) — A7
+* `xg_list_delete()`: add a `if (!list) return;` NULL guard
+  (its siblings `xg_list_test` etc. are also deref-first; guard delete at
+  minimum — callers legitimately do delete-then-recreate).
+* Keep the `exit(1)` tripwire in `xg_list_add_item_start/end` on NULL
+  lists: silent item loss would be worse. Call-site fixes (P2/P3) remove
+  the need to trip it.
+
+### P2. `build_adjacency_info()` (`src/xgsilhouette.c`) — A1, C2, B1
+* Actually **create** the per-element lists the comments promise:
+  `vertex_adjacent_half_edges[i] = xg_list_default(xg_list_new());`
+  (likewise the three other adjacency arrays) instead of assigning NULL.
+* Fix sentinel tests: `if (p1_index > 0)` →
+  `if (p1_index != XG_NULL_INDEX)` (current code drops face 0 from every
+  adjacency list *and* admits `-1` ghosts as `0xFFFFFFFF` face indices).
+* `xg_silhouette_new()`: row allocations use
+  `sizeof(CLnormal)`, `sizeof(CLvertex)`, `sizeof(unsigned int)`
+  per array instead of `sizeof(unsigned int*)` (B1), and check
+  `CL_MALLOC` results.
+
+### P3. Visibility passes (`src/xgsilhouette.c`) — A1, B4, B5
+* `update_visible_nodes()` / `update_visible_edges()`: replace the
+  `xg_list_delete(x); x = NULL; … add_item(x, …)` pattern with
+  delete-then-**recreate** (`x = xg_list_default(xg_list_new())`) so the
+  add sites never see NULL.
+* Restore the commented-out `free(nodes_visited)` at the end of
+  `update_visible_nodes()` (B4 — per-frame leak).
+* `edge_visibility()`: guard the ghost case — if
+  `half_edge_opposite->boundary == true` (or `left_face == XG_NULL_INDEX`)
+  return `XG_EDGE_VISIBILITY_SILHOUETTE` before indexing
+  `primitive_facings[prim2_index]` (B5 — OOB read *and write* at index
+  `-1` on any open-boundary mesh).
+* Fix `%d` printing of `unsigned int` indices in this file (cosmetic,
+  same diff).
+
+### P4. API reconciliation (`include/xg.h`, `src/xgsilhouette.c`)
+* Rename the stale camelCase implementations to the snake_case names the
+  header already declares (`xgSilhouetteGetMesh` → `xg_silhouette_get_mesh`
+  etc.). Nothing calls them, so this is free; keep temporary camelCase
+  forwarding wrappers (marked deprecated) for external unknowns.
+* `xg_silhouette_get_mesh()` currently hacks `CLmesh` internals
+  directly (aliases model vertices into the mesh — invites double-free
+  via `clDeleteMesh`). At minimum document the aliasing loudly in the
+  function comment; behaviour unchanged in this batch.
+* Delete the four phantom declarations that no longer match anything
+  once renames land (history preserves them).
+
+### P5. Verification battery
+1. **Baseline pinned first**: run `xg_silhouette_probe` (pre-fix build) →
+   recorded abort. Tag `review-baseline`.
+2. **Probe upgraded** (`doc/probes/xg_silhouette_probe.c`): after fix,
+   expect `build → refine → get_mesh` to complete, `visible_edges` length
+   > 0, and **exit 0**.
+3. **Ground truth check inside the probe**: brute-force reference
+   silhouette count (naive per-edge front/back facingness pair test +
+   boundary edges, computed directly from the model) vs
+   `sil->visible_edges->length`. Two models exercise both regimes:
+   * tetrahedron `.xgm` — closed manifold, no boundaries;
+   * heightmap `.xgm` (open boundary) — exercises B5's ghost-edge path.
+4. **Sanitizer run**: rebuild libXG + probe `-m32 -fsanitize=address`
+   using the 32-bit ASAN runtime (same setup as Clean3D session 18);
+   also `MALLOC_CHECK_=3` non-ASAN run. Expect zero errors. (This also
+   catches the B1 sizeof class of bugs on future changes.)
+5. **Full demo build**: `make -C demos` must still build all 37
+   (the list-delete guard is the only globally visible change).
+6. Optional live check: a 15-line GLUT harness rendering
+   `get_mesh`'s GL_LINES over the heightmap model, captured via the
+   session-14 Xvfb/xwd recipe.
+
+### P6. Documentation
+* Mark A1, A7, B1, B4, B5, C2 **FIXED** in `doc/XG-REVIEW.md` (keep text,
+  add status + commit hash; this file is the register).
+* Update `doc/probes/README.md` expected results (probe now exits 0).
+
+## 3. Explicit non-goals (later batches, in order)
+
+* **Batch 2**: A2 — the lowest-LOD root-split cascade (needs a merge-tree
+  invariant analysis; genuinely harder — schedule after this batch
+  establishes the fix/verification workflow).
+* **Batch 3**: B2 (aliasing `memcpy` splice in
+  `xg_view_silhouette_render` — *live* code used by demos, small fix),
+  B3 (leaks in `xg_lod_default`/`refine`), A3/A4 (`xg_lod_default` NULL
+  creator, `node_add` prev-deref).
+* **Batch 4**: C10 degrees/radians unit audit across cone paths; C10's
+  unclamped `acos` calls.
+* **Batch 5**: `exit(1)` → error-return conversion (biggest diff, do
+  after small batches).
+
+## 4. Rollback & risk
+
+* Each phase (P1–P4) is a separate commit; bisect-friendly.
+* The only change visible to *existing working* code is the P1
+  `xg_list_delete` NULL guard (strictly more permissive) and the P2
+  `> 0` → `!= XG_NULL_INDEX` fixes (only used in the dead file).
+* Worst case: `git revert` the batch; baseline tagged.

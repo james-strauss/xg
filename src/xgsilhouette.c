@@ -107,12 +107,13 @@ void xg_silhouette_delete(XGSilhouette* sil)
     {
         unsigned int i;          /* loop variable */
 	
-        /* delete each element */
+        /* delete each element (QUIRK FIX A1 follow-up: elements are real
+         * XGLists now, so free their links via xg_list_delete, not free()) */
         for (i = 0; i < sil->num_vertices; i++)
         {
             if (sil->vertex_adjacent_half_edges[i])
             {
-                free(sil->vertex_adjacent_half_edges[i]);
+                xg_list_delete(sil->vertex_adjacent_half_edges[i]);
                 sil->vertex_adjacent_half_edges[i] = NULL;
             }
         }
@@ -127,12 +128,12 @@ void xg_silhouette_delete(XGSilhouette* sil)
     {
         unsigned int i;          /* loop variable */
     
-        /* delete each element */
+        /* delete each element (xg_list_delete frees links; see A1 note) */
         for (i = 0; i < sil->num_half_edges; i++)
         {
             if (sil->half_edge_adjacent_vertices[i])
             {
-                free(sil->half_edge_adjacent_vertices[i]);
+                xg_list_delete(sil->half_edge_adjacent_vertices[i]);
                 sil->half_edge_adjacent_vertices[i] = NULL;
             }
         }
@@ -147,12 +148,12 @@ void xg_silhouette_delete(XGSilhouette* sil)
     {
         unsigned int i;          /* loop variable */
 
-        /* delete each element */
+        /* delete each element (xg_list_delete frees links; see A1 note) */
         for (i = 0; i < sil->num_half_edges; i++)
         {
             if (sil->half_edge_adjacent_primitives[i])
             {
-                free(sil->half_edge_adjacent_primitives[i]);
+                xg_list_delete(sil->half_edge_adjacent_primitives[i]);
                 sil->half_edge_adjacent_primitives[i] = NULL;
             }
         }
@@ -274,10 +275,12 @@ static void build_adjacency_info(XGSilhouette *sil)
         exit(1);
     }
 
-    /* create a new XGlist as each array element */
+    /* QUIRK FIX A1 (doc/XG-REVIEW.md): this loop always promised to
+     * "create a new XGList as each array element" but assigned NULL, so
+     * the first xg_list_add_item_end() aborted the process. */
     for (i = 0; i < sil->num_vertices; i++)
     {
-        sil->vertex_adjacent_half_edges[i] = NULL;
+        sil->vertex_adjacent_half_edges[i] = xg_list_default(xg_list_new());
     }
     
     /* check if the half_edge_adjacent_vertices array already exists */
@@ -299,10 +302,10 @@ static void build_adjacency_info(XGSilhouette *sil)
         exit(1);
     }
     
-    /* create a new XGlist at each array element */
+    /* create a new XGlist at each array element (QUIRK FIX A1) */
     for (i = 0; i < sil->num_half_edges; i++)
     {
-        sil->half_edge_adjacent_vertices[i] = NULL;
+        sil->half_edge_adjacent_vertices[i] = xg_list_default(xg_list_new());
     }
    
     /* check if the half_edge_adjacent_primitives array already exists */
@@ -324,10 +327,11 @@ static void build_adjacency_info(XGSilhouette *sil)
         exit(1);
     }
     
-    /* create a new GList at each array element */
+    /* create a new list at each array element (QUIRK FIX A1;
+     * original comment said "GList" - pre-port leftover) */
     for (i = 0; i < sil->num_half_edges; i++)
     {
-        sil->half_edge_adjacent_primitives[i] = NULL;
+        sil->half_edge_adjacent_primitives[i] = xg_list_default(xg_list_new());
     }
     
     /* now we should have our 3 arrays of linked lists:
@@ -400,13 +404,17 @@ static void build_adjacency_info(XGSilhouette *sil)
         xg_list_add_item_end( sil->vertex_adjacent_half_edges[v2_index], i);
         xg_list_add_item_end( sil->vertex_adjacent_half_edges[v2_index], half_edge->opposite);        
 
-        /* add the primitive indices to the half edge's primitive adjacency lists */
-        if (p1_index > 0)
+        /* add the primitive indices to the half edge's primitive adjacency
+         * lists. QUIRK FIX C2 (doc/XG-REVIEW.md): the original test was
+         * "pN_index > 0", which both DROPPED face 0 from every adjacency
+         * list and ADMITTED the (unsigned int)-1 boundary sentinel as a
+         * bogus face index. Test against the sentinel explicitly. */
+        if (p1_index != (unsigned int) -1)
         {
             xg_list_add_item_end( sil->half_edge_adjacent_primitives[i], p1_index);
             xg_list_add_item_end( sil->half_edge_adjacent_primitives[half_edge->opposite], p1_index);
         }
-        if (p2_index > 0)
+        if (p2_index != (unsigned int) -1)
         {
             xg_list_add_item_end( sil->half_edge_adjacent_primitives[i], p2_index);
             xg_list_add_item_end( sil->half_edge_adjacent_primitives[half_edge->opposite], p2_index);
@@ -416,6 +424,10 @@ static void build_adjacency_info(XGSilhouette *sil)
         half_edge_visited[i] = true;
         half_edge_visited[half_edge->opposite] = true;        
     }
+
+    /* the visited array was local scratch; the original leaked it */
+    free(half_edge_visited);
+    half_edge_visited = NULL;
 
     /* now the XGSilhouette struct should have its vertex_adjacent_half_edges member
      * filled in as an array, where each element is a pointer to an XGlist,
@@ -753,9 +765,10 @@ static void update_visible_nodes(XGSilhouette *sil)
     {
         sil->node_visibilities[i] = XG_VIS_UNKNOWN;
     }
-    /* clear the visible nodes list */
+    /* clear the visible nodes list (QUIRK FIX A1: recreate it - the
+     * GList-era idiom of adding to a NULL list aborts under XGList) */
     xg_list_delete(sil->visible_nodes);
-    sil->visible_nodes = NULL;
+    sil->visible_nodes = xg_list_default(xg_list_new());
     
     /* get a pointer to the stack in the silhouette struct */
     stack = sil->stack;
@@ -830,8 +843,12 @@ static void update_visible_nodes(XGSilhouette *sil)
             /* the node is visible */
             XG_DEBUGPRINT("\t\tnode %d deemed visible.\n", node_index);
 
-            /* is the node a leaf node? */
-            if (node->type == XG_NODE_TYPE_LEAF)
+            /* is the node a leaf node? (QUIRK FIX A1 cluster: LEAFROOT
+             * - a single-node tree - was not handled here and fell into
+             * the internal branch, pushing its (-1) children indices onto
+             * the stack; xg_model_get_highest_LOD tests both types) */
+            if (node->type == XG_NODE_TYPE_LEAF
+                || node->type == XG_NODE_TYPE_LEAFROOT)
             {
                 /* the node is visible and is a leaf node */
                 XG_DEBUGPRINT("\t\tnode is a leaf, adding to visible nodes list.\n");
@@ -865,9 +882,10 @@ static void update_visible_nodes(XGSilhouette *sil)
             ((float)visit_count / (float)sil->num_nodes * 100.0f),
             ((float)visit_count / (float)sil->num_vertices * 100.0f) );
     
-    /* delete the nodes visited array */
-    /*free(nodes_visited);
-    nodes_visited = NULL;*/
+    /* delete the nodes visited array (QUIRK FIX B4: the free was
+     * commented out; update_visible_nodes runs once per frame) */
+    free(nodes_visited);
+    nodes_visited = NULL;
     
     CL_FUNCEXIT();
 }
@@ -903,10 +921,22 @@ static unsigned int edge_visibility(const XGSilhouette *sil, unsigned int half_e
         XG_DEBUGPRINT("\t\t\tHalf edge %d is a boundary edge, returning as visible.\n", half_edge_index);
         return XG_EDGE_VISIBILITY_SILHOUETTE;
     }
-    
+
     /* get the indices of the two primitives */
     prim1_index = half_edge->left_face;
     prim2_index = half_edge_opposite->left_face;
+
+    /* QUIRK FIX B5 (doc/XG-REVIEW.md): a non-boundary half edge whose
+     * OPPOSITE is the boundary ghost has prim2_index == (unsigned int)-1;
+     * indexing primitive_facings[prim2_index] below read AND wrote one
+     * element before the array. A ghost neighbour means the geometric
+     * edge is on the boundary, i.e. a silhouette. */
+    if (half_edge_opposite->boundary == true
+        || prim2_index == (unsigned int) -1)
+    {
+        XG_DEBUGPRINT("\t\t\tHalf edge %d has a boundary-ghost opposite, returning as visible.\n", half_edge_index);
+        return XG_EDGE_VISIBILITY_SILHOUETTE;
+    }
 
     XG_DEBUGPRINT("\t\tAdjacent to primitives %d and %d.\n", prim1_index, prim2_index);
    
@@ -1040,9 +1070,9 @@ static void update_visible_edges(XGSilhouette *sil)
         sil->half_edge_visibilities[i] = XG_EDGE_VISIBILITY_UNKNOWN;
     }
     
-    /* clear the visible edges list */
+    /* clear the visible edges list (QUIRK FIX A1: recreate, don't NULL) */
     xg_list_delete(sil->visible_edges);
-    sil->visible_edges = NULL;
+    sil->visible_edges = xg_list_default(xg_list_new());
 
     /* set the elements of the primitive facing array to unknown */
     for (i = 0; i < sil->num_primitives; i++)

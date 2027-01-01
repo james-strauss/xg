@@ -14,6 +14,7 @@ from session 18, or any .xgm model):
         -Wl,-rpath,$HOME/working/clean/lib -Wl,-rpath,$P -o /tmp/xgtest1
     (same for xg_split_probe.c -> /tmp/xgtest2)
 
-Expected results on a healthy .xgm:
-- xgtest1: "adding item to null list" then exit code 1   (XG-REVIEW A1)
-- xgtest2: "(1000) ..." split_nodes dump, exit code 1    (XG-REVIEW A2)
+Current expectations (post batch-1 fixes):
+- xg_silhouette_probe: full build->refine->get_mesh, silhouette set ==
+  brute-force oracle set, exit 0 (A1 was: "adding item to null list", exit 1)
+- xg_split_probe: STILL "(1000) ..." split_nodes dump, exit 1 (A2 = batch 2)

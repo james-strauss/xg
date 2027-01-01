@@ -19,6 +19,127 @@
 #include <xg.h>
 
 /*!
+  \brief Silhouette edges of an arbitrary topology w.r.t. an arbitrary
+  viewpoint (P2.5, doc/FIX-PLAN.md): lifted verbatim from the private
+  copies in demos/xgsilhouette.c (single light), demos/xgmultisilhouette.c
+  (per-light merge is left to the caller) and demos/slodsilhouette.c.
+
+  See declaration in xg.h for the contract; both half edges of a
+  silhouette geometric edge are marked 1; returns the count of silhouette
+  edges, counted once per geometric edge.
+*/
+unsigned int xg_topology_silhouette_edges(XGTopology* topology,
+                                          const CLvertex* viewpoint,
+                                          unsigned char* silhouette)
+{
+    unsigned int     i;
+    unsigned int     t;
+    unsigned int     num_triangles;
+    unsigned int     count = 0;
+    unsigned int     v0_index, v1_index, v2_index;
+    CLprimitiveset*  primset;
+    CLnormal*        triangle_normals;
+    CLvertex*        triangle_centroids;
+    CLnormal         view_vector;
+    CLvertex*        vertex0;
+    CLvertex*        vertex1;
+    CLvertex*        vertex2;
+
+    if (!topology || !viewpoint || !silhouette)
+    {
+        CL_ERROR("received null argument\n");
+        exit(1);
+    }
+
+    primset = topology->mesh->primitivesets[0];
+    if (!primset)
+    {
+        CL_ERROR("topology mesh has no primitive set 0\n");
+        exit(1);
+    }
+
+    /* the demo version indexed raw triangles of primitiveset 0 */
+    num_triangles = primset->num_indices / 3;
+
+    triangle_normals   = (CLnormal*) malloc(num_triangles * sizeof(CLnormal));
+    triangle_centroids = (CLvertex*) malloc(num_triangles * sizeof(CLvertex));
+    if (!triangle_normals || !triangle_centroids)
+    {
+        CL_ERROR("couldn't allocate triangle scratch arrays\n");
+        exit(1);
+    }
+
+    for (t = 0 ; t < num_triangles ; t++)
+    {
+        vertex0 = &topology->mesh->vertices[primset->indices[3 * t + 0]];
+        vertex1 = &topology->mesh->vertices[primset->indices[3 * t + 1]];
+        vertex2 = &topology->mesh->vertices[primset->indices[3 * t + 2]];
+
+        triangle_centroids[t].x = (vertex0->x + vertex1->x + vertex2->x) / 3.0f;
+        triangle_centroids[t].y = (vertex0->y + vertex1->y + vertex2->y) / 3.0f;
+        triangle_centroids[t].z = (vertex0->z + vertex1->z + vertex2->z) / 3.0f;
+
+        cluSetNormalTriangle(&triangle_normals[t], vertex0, vertex1, vertex2);
+    }
+
+    for (i = 0 ; i < topology->num_half_edges ; i++)
+    {
+        silhouette[i] = 0;
+    }
+
+    for (i = 0 ; i < topology->num_half_edges ; i++)
+    {
+        XGHalfEdge*  half_edge = &topology->half_edges[i];
+        unsigned int f0 = half_edge->left_face;
+        unsigned int f1 = topology->half_edges[half_edge->opposite].left_face;
+        bool         facing0, facing1;
+
+        /* demo semantics: collapsed edges are skipped entirely */
+        if (half_edge->collapsed == true)
+        {
+            continue;
+        }
+
+        /* pair already resolved from the other side? */
+        if (silhouette[i])
+        {
+            continue;
+        }
+
+        /* demo semantics: an edge with a missing left_face on either
+         * side is NOT a silhouette (contrast XGSilhouette::edge_visibility) */
+        if (f0 == (unsigned int) -1 || f1 == (unsigned int) -1)
+        {
+            continue;
+        }
+
+        /* demo facingness: angle of (centroid - viewpoint) vs the normal
+         * below 90 degrees, i.e. dot > 0 (their acos/gamma form) */
+        view_vector.i = triangle_centroids[f0].x - viewpoint->x;
+        view_vector.j = triangle_centroids[f0].y - viewpoint->y;
+        view_vector.k = triangle_centroids[f0].z - viewpoint->z;
+        facing0 = (cluNormalDotProduct(&view_vector, &triangle_normals[f0]) > 0.0f);
+
+        view_vector.i = triangle_centroids[f1].x - viewpoint->x;
+        view_vector.j = triangle_centroids[f1].y - viewpoint->y;
+        view_vector.k = triangle_centroids[f1].z - viewpoint->z;
+        facing1 = (cluNormalDotProduct(&view_vector, &triangle_normals[f1]) > 0.0f);
+
+        if (facing0 != facing1)
+        {
+            silhouette[i] = 1;
+            silhouette[half_edge->opposite] = 1;
+            count++;
+        }
+    }
+
+    free(triangle_normals);
+    free(triangle_centroids);
+
+    return count;
+}
+
+/*!
   \brief Allocates memory for and returns a pointer to a new XGSilhouette
   struct instance.  The attributes are not initialised (use
   xg_silhouette_default()

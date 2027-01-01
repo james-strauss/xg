@@ -534,6 +534,26 @@ XGList*              xg_topology_edge_get_adjacent_polygons(const XGTopology* to
 XGList*              xg_topology_edge_get_adjacent_polygons_non_incident(const XGTopology* topology,
 									 unsigned int edge_index);
 XGList*              xg_topology_get_active_polygons(const XGTopology* topology);
+
+/* Compute the silhouette edges of an arbitrary topology (any LOD level)
+ * with respect to an arbitrary viewpoint (camera or light position).
+ *
+ * silhouette[] is a caller-allocated array of topology->num_half_edges
+ * unsigned chars; BOTH half edges of every silhouette geometric edge are
+ * marked 1, everything else 0. Returns the number of silhouette edges
+ * (counted once per geometric edge, matching the demos' old 'count').
+ *
+ * Semantics lifted verbatim from demos/xgsilhouette.c (P2.5,
+ * doc/FIX-PLAN.md): facingness is dot(centroid - viewpoint, normal) > 0
+ * with normals from cluSetNormalTriangle over primitivesets[0]
+ * (GL_TRIANGLES); collapsed edges are skipped; edges adjacent to a
+ * missing left_face (boundary/ghost, (unsigned int)-1) are NOT silhouettes
+ * (NB: the merge-tree subsystem XGSilhouette instead treats boundary
+ * edges as silhouettes - the two answer different questions).
+ */
+unsigned int         xg_topology_silhouette_edges(XGTopology* topology,
+                                                  const CLvertex* viewpoint,
+                                                  unsigned char* silhouette);
 XGList*              xg_topology_edge_get_polygon_vertices(const XGTopology* topology,
 							   unsigned int edge_index);
 

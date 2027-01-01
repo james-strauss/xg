@@ -14,113 +14,12 @@ FILE*             in_file = NULL;
 unsigned int      num_edges;
 unsigned int*     silhouette_edges;
 
-unsigned int      num_triangles;
-CLnormal*         triangle_normals;
-CLvertex*         triangle_centroids;
-
 unsigned int      num_angles = 360;
 unsigned int      angle = 0;
 
 unsigned int*     refine_times;
 unsigned int*     update_times;       
 unsigned int*     update_counts;
-
-/*!
-  \brief Determine whether a given triangle is facing toward the light source.
-*/
-static bool is_facing_light(unsigned int triangle_index)
-{
-    float    cos_gamma;
-    float    gamma;
-    CLnormal light_vector;
-
-    /* check input */
-    //    assert(triangle_index < topology->mesh->primitivesets[0]->num_indices / 3);
-
-    /* calculate light vector */
-    cluNormalDifference(&light_vector, &triangle_centroids[triangle_index], (CLvertex*) light->position);    
-
-    /* get the angle (gamma) between the light vector this triangle normal */
-    cos_gamma = cluNormalDotProduct(&light_vector, &triangle_normals[triangle_index]);
-    gamma = CL_RAD2DEG(acos(cos_gamma));
-    
-#if 0
-    printf("%s() : triangle %u gamma = %f\n",
-	   __FUNCTION__,
-	   triangle_index,
-	   gamma);
-#endif
-    
-    return (gamma < 90.0);
-}
-
-/*!
-  \brief Determine whether a given edge is on the silhouette. This occurs
-  when ONLY ONE of the 2 adjacent polygons is facing toward the light source.
-*/
-static unsigned int is_silhouette_edge(XGTopology* topology, XGHalfEdge* half_edge)
-{
-    unsigned int triangle0_index;
-    unsigned int triangle1_index;
-
-    unsigned int triangle0_facing;
-    unsigned int triangle1_facing;
-
-    /*
-      check for half_edges with no left_face, or half_edges with opposites
-      that have no left_face
-    */
-    if (half_edge->left_face == (unsigned int) -1)
-    {
-	/* printf("half_edge->left_face == -1\n"); */
-	return EDGE_NOT_SILHOUETTE;
-    }
-    
-    if (topology->half_edges[half_edge->opposite].left_face == (unsigned int) -1)
-    {
-	/* printf("half_edge->opposite->left_face == -1\n"); */
-	return EDGE_NOT_SILHOUETTE;
-    }
-        
-    /*
-      get the indices of the two triangles adjacent to this half_edge
-    */
-    triangle0_index = half_edge->left_face;
-    triangle1_index = topology->half_edges[half_edge->opposite].left_face;
-
-    /*
-      check each of the triangles for facing with respect to the light
-      position
-    */
-    triangle0_facing = is_facing_light(triangle0_index);
-    triangle1_facing = is_facing_light(triangle1_index);
-
-    /*
-      if ONLY ONE of the triangles is facing, then return true, else false
-    */
-    if (triangle0_facing)
-    {
-	if (triangle1_facing)
-	{
-	    return EDGE_NOT_SILHOUETTE;
-	}
-	else
-	{
-	    return EDGE_SILHOUETTE;
-	}
-    }
-    else
-    {
-	if (triangle1_facing)
-	{
-	    return EDGE_SILHOUETTE;
-	}
-	else
-	{
-	    return EDGE_NOT_SILHOUETTE;
-	}
-    }
-}
 
 /*!
   \brief Uses XG functions to refine the occluder in order to produce a
@@ -181,7 +80,6 @@ static void refine_xglod(unsigned int angle)
 static unsigned int update_silhouette(unsigned int angle)
 {
     unsigned int i;
-    unsigned int opposite_edge_index;
 
     unsigned int count = 0;
     unsigned int known_count = 0;
@@ -205,40 +103,40 @@ static unsigned int update_silhouette(unsigned int angle)
 	silhouette_edges[i] = EDGE_UNKNOWN;
     }
 
-    /* determine silhouette status */
+    /* tally collapsed half edges (reported statistic only) */
     for (i = 0 ; i < num_edges ; i++)
     {
-	/* skip if edge is collapsed */
 	if (topology->half_edges[i].collapsed)
 	{
 	    collapsed_count++;
-	    continue;
+	}
+    }
+
+    /* Determine silhouette status via the library utility (P4.5,
+       doc/FIX-PLAN.md): the demo's private is_silhouette_edge() code,
+       lifted verbatim into xg_topology_silhouette_edges(). known_count
+       stays 0: the utility computes every pair fresh, exactly like the
+       old per-frame loop did after its EDGE_UNKNOWN reset. */
+    {
+	CLvertex       viewpoint;
+	unsigned char* scratch;
+	unsigned int   n = topology->num_half_edges;
+
+	viewpoint.x = light->position[0];
+	viewpoint.y = light->position[1];
+	viewpoint.z = light->position[2];
+
+	scratch = (unsigned char*) malloc(n * sizeof(unsigned char));
+
+	count = xg_topology_silhouette_edges(topology, &viewpoint, scratch);
+
+	/* map the utility's 1/0 result onto this demo's EDGE_* codes */
+	for (i = 0 ; i < num_edges && i < n ; i++)
+	{
+	    silhouette_edges[i] = scratch[i] ? EDGE_SILHOUETTE : EDGE_NOT_SILHOUETTE;
 	}
 
-	/* skip if silhouette already known for this edge */
-	if (silhouette_edges[i] != EDGE_UNKNOWN)
-	{
-	    known_count++;
-	    continue;
-	}
-	
-	/* otherwise, determine silhouette */
-	silhouette_edges[i] = is_silhouette_edge(topology,
-						 &topology->half_edges[i]);
-	
-	/*
-	  if edge is silhouette, the opposite doesnt need to be
-	  if edge is NOT silhouette, the opposite isnt either
-	 */
-	opposite_edge_index = topology->half_edges[i].opposite;
-	silhouette_edges[opposite_edge_index] = EDGE_NOT_SILHOUETTE;
-	
-	/* count the silhouettes */
-	if (silhouette_edges[i] == EDGE_SILHOUETTE)
-	{
-	    count++;
-	    silhouette_edges[opposite_edge_index] = EDGE_SILHOUETTE;
-	}
+	free(scratch);
     }
 
     /* get end time */
@@ -278,49 +176,6 @@ static void create_silhouette_edge_array(void)
 {
     num_edges = occluder_xglod->topology->num_half_edges;
     silhouette_edges = (unsigned int*) calloc (num_edges, sizeof(unsigned int));
-}
-
-/*!
-  \brief Given 3 vertices, find the centroid of these vertices.
-*/
-static void set_triangle_centroid(CLvertex* centroid, CLvertex* v0, CLvertex* v1, CLvertex* v2)
-{
-    centroid->x = (v0->x + v1->x + v2->x) / 3.0f;
-    centroid->y = (v0->y + v1->y + v2->y) / 3.0f;
-    centroid->z = (v0->z + v1->z + v2->z) / 3.0f;
-}
-
-static void calculate_normals_and_centroids(XGTopology* topology)
-{
-    unsigned int i;
-
-    unsigned int v0_index;
-    unsigned int v1_index;
-    unsigned int v2_index;
-
-    num_triangles = topology->mesh->primitivesets[0]->num_indices / 3;
-    triangle_normals =   (CLnormal*) malloc (num_triangles * sizeof(CLnormal));
-    triangle_centroids = (CLvertex*) malloc (num_triangles * sizeof(CLvertex));
-
-    for (i = 0 ; i < num_triangles ; i++)
-    {
-	/* get the indices of the three vertices in this triangle */
-	v0_index = topology->mesh->primitivesets[0]->indices[3 * i];
-	v1_index = topology->mesh->primitivesets[0]->indices[3 * i + 1];
-	v2_index = topology->mesh->primitivesets[0]->indices[3 * i + 2];
-	
-	/* calculate triangle centroid */
-	set_triangle_centroid(&triangle_centroids[i],
-			      &topology->mesh->vertices[v0_index],
-			      &topology->mesh->vertices[v1_index],
-			      &topology->mesh->vertices[v2_index]);
-	
-	/* calculate triangle normal */
-	cluSetNormalTriangle(&triangle_normals[i],
-			     &topology->mesh->vertices[v0_index],
-			     &topology->mesh->vertices[v1_index],
-			     &topology->mesh->vertices[v2_index]);    
-    }
 }
 
 static void init(void)
@@ -371,10 +226,6 @@ static void init(void)
     }
 #endif
 
-    /* create triangle normals array */
-    printf("calculate normals and centroids\n");
-    calculate_normals_and_centroids(occluder_xglod->topology);
-    
     /* create a boolean array to store silhouette edge flags */
     printf("create silhouette edge array\n");
     create_silhouette_edge_array();

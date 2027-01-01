@@ -1,6 +1,15 @@
 # XG Fix Plan — Batch 1: Revive the Silhouette Subsystem
 
-**Status: PLANNED — not yet implemented.**
+**Status: BATCH 1 DONE (session 20).** Commits: ef73721 (P1/A7),
+eebfd7e (P2+P3/A1/A1c/B4/B5/C2), 03ae56d (P5 tooling), P4 (API rename +
+deprecated wrappers), P2.5+P4.5 (library utility + demo convergence,
+verified by count-trace diff and byte-identical pixel captures).
+Deviation from plan: demo key-injection was unreliable under this
+compositor, so equivalence was verified with deterministic stdout
+count-traces (1081 sweep lines for xgsilhouette) plus initial-state
+pixel captures instead of driven-interaction captures. New finding A8
+(LEAFROOT) discovered and fixed mid-batch; B1 retracted as a review
+false positive. Next: batch 2 (A2 split cascade).
 Baseline commit: `c955b4e` (tag this as `review-baseline` before any fix
 lands). Findings referenced as IDs from `doc/XG-REVIEW.md`.
 

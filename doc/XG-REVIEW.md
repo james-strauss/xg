@@ -7,6 +7,16 @@ plus **live crash reproductions against the built `libXG.so`** using a real `.xg
 (8170 nodes / 1744 polys, `/tmp/rle.xgm`). Line numbers refer to current sources.
 Probe sources: `/tmp/xgtest1.c` (silhouette), `/tmp/xgtest2.c` (root split).
 
+## Fix status (session 20, batch 1)
+
+Batch 1 of `doc/FIX-PLAN.md` is **DONE**: A1 (+ new A1c LEAFROOT bug), A7,
+B4, B5, C2 all FIXED; B1 was a review FALSE POSITIVE (correction below).
+Verified by brute-force-oracle probes + 32-bit ASAN + pixel-identical demo
+re-captures. Subsystem fix commits: ef73721, eebfd7e (A1/A1c/B4/B5/C2),
+P1 ef73721 (A7); new library utility `xg_topology_silhouette_edges()`
+lifted from the demos, which shed their private copies (see FIX-PLAN
+P2.5/P4.5). Everything else below remains OPEN.
+
 ## Scorecard
 
 | Severity | Count | Headline |
@@ -21,7 +31,7 @@ Probe sources: `/tmp/xgtest1.c` (silhouette), `/tmp/xgtest2.c` (root split).
 
 ## A. Proven crashes (reproduced against `libXG.so`)
 
-### A1. `xg_silhouette_build()` always aborts the process — EMPIRICALLY PROVEN
+### A1. `xg_silhouette_build()` always aborts the process — EMPIRICALLY PROVEN — **FIXED** session 20 (eebfd7e)
 ```
 build_adjacency_info() : ENTRY
 xglist.c:358:xg_list_add_item_end() : ERROR : adding item to null list   -> exit(1)
@@ -67,7 +77,15 @@ All three `*_default()` set members to `0`, then `*_copy` immediately does
 `dest->merge_tree = xg_merge_tree_copy(dest->merge_tree /*NULL*/, src)` → NULL deref.
 Copy is only usable against hand-preallocated destinations; docs claim "dest must already exist".
 
-### A7. NULL-unsafe `xg_list_delete`
+### A8. `update_visible_nodes()` mishandles `LEAFROOT` nodes — FIXED session 20 (eebfd7e)
+Found by the batch-1 probe after A1 was fixed: the DFS leaf test only
+checked `XG_NODE_TYPE_LEAF`; a single-node tree (`LEAFROOT`, common in
+forests) fell into the internal-node branch and pushed its `(unsigned)-1`
+child indices onto the stack → `node_visibility(NULL-node)` segfault.
+`xg_model_get_highest_LOD` correctly tests both types; the silhouette DFS
+now does too.
+
+### A7. NULL-unsafe `xg_list_delete` — **FIXED** session 20 (ef73721)
 `xg_list_delete` starts with `xg_list_test(list)` which dereferences `list->length` —
 no NULL guard, contradicting its `if (!list) return;` siblings elsewhere.
 `update_visible_edges`' `xg_list_delete(sil->visible_edges)` would crash on NULL even
@@ -97,11 +115,11 @@ O(n²) linked-list splice that should be `prev->next = cur->next`.
 only `curr_lod_visible_nodes->next`, leaking `node_index_array` and
 `next_lod_visible_nodes` under partially-understood "it should be freed after" comments.
 
-### B4. Per-frame leak in silhouette
+### B4. Per-frame leak in silhouette — **FIXED** session 20 (eebfd7e)
 `update_visible_nodes` `malloc`s `nodes_visited` with the `free()` **commented out**
 (`xgsilhouette.c:~870`) — called once per frame from every viewer → unbounded leak.
 
-### B5. Out-of-bounds write on ghost edges in `edge_visibility()`
+### B5. Out-of-bounds write on ghost edges in `edge_visibility()` — **FIXED** session 20 (eebfd7e)
 `xgsilhouette.c:~950`: boundary handling returns early only for the *tested* edge; a
 non-boundary edge whose **opposite is a ghost** takes
 `prim2_index = half_edge_opposite->left_face = XG_NULL_INDEX (-1)` and then reads AND
@@ -263,3 +281,19 @@ Cross-reference: this complements the companion Clean3D reconstruction
 repository (https://github.com/james-strauss/clean3d) and its
 `docs/QUIRKS.md` register (library-side quirks CL/CU/IO ids); XG-side
 findings previously recorded there: XX-01..XX-04 (XX-04 resolved -> IO-17).
+
+## Demo-side observations (batch 1, session 20)
+
+- `demos/slodsilhouette.c` aborts at startup (`glutGet` without `glutInit`
+  inside `refine_xglod`): the "headless" benchmark was never headless and
+  has been unrunnable as-is. Same class of issue exists in
+  `demos/xgsilhouette.c`'s `refine_xglod` (works there only because GLUT
+  is initialised first). OPEN.
+- `demos/xgshadowvolume.c` does not use shadow volumes at all (its window
+  title is literally "xgmshadow"); the real shadow-volume demo is
+  `demos/xgmasshadow`... `demos/xgmshadow.c`. Naming trap, documented in
+  README. OPEN (cosmetic).
+- The three silhouette demos' private `is_silhouette_edge()` copies were
+  lifted into the library as `xg_topology_silhouette_edges()` and deleted
+  from the demos (FIX-PLAN P2.5/P4.5); equivalence verified by 1081-line
+  count-trace diff + byte-identical window captures + pre-key stdout diff.

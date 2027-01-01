@@ -120,7 +120,16 @@ bool xg_half_edge_equal(const XGHalfEdge* edge0, const XGHalfEdge* edge1)
     {
 	return false;
     }
-    
+
+    /* compare opposite
+     * C6 fix (session 21): omitted since 2007, so xg_topology_equal()
+     * passed topologies whose half-edge OPPOSITE links differed -
+     * exactly the field class the A2 corruption family mutates */
+    if (edge0->opposite != edge1->opposite)
+    {
+	return false;
+    }
+
     /* compare cost */
     if (edge0->cost != edge1->cost)
     {

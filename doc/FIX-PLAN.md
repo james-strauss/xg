@@ -175,6 +175,13 @@ from the Clean3D sessions) — all three windows must render identically.
   traced to Clean3D's faithful `cluSetConeSphereVertex` (deferred to a
   CLEAN variant), directional lights still unhandled. Anchor probe
   `doc/probes/xg_units_acos_probe.c` ("B4 PASS").
+* **Batch 4.5 (C-list audit, session 21)**: DONE. Reproduce-first pass
+  over every remaining C item: RETRACTED C1, C4, C5, C7, C11, C12
+  (functions/if(0)s/counters that do not exist — review false positives
+  #5–#10); C3 was A2 (already fixed); C6 (missing `opposite` in
+  `xg_half_edge_equal`) fixed; C8 sign claim retracted, 40-line facing
+  duplication merged into `primitive_facing()`; dead
+  `xg_topology_write_region_dot_file` declaration removed.
 * **Batch 5**: `exit(1)` → error-return conversion (biggest diff, do
   after small batches).
 

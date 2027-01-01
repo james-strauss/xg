@@ -1023,6 +1023,41 @@ static void update_visible_nodes(XGSilhouette *sil)
 
   \note Internal function called from update_visible_edges()
 */
+/* C8 (session 21): the two 20-line facing blocks in edge_visibility()
+ * were character-identical twins (verified no drift before merging);
+ * extracted so future edits cannot desync them.
+ * dot >= 0 with viewvect = centroid - viewpoint is the SAME predicate
+ * as the textbook eye - centroid / dot > 0 formulation, not inverted
+ * (the review's sign claim was wrong). */
+static unsigned int primitive_facing(const XGSilhouette* sil, unsigned int prim_index)
+{
+    CLnormal viewvect;
+
+    if (sil->primitive_facings[prim_index] != XG_PRIMITIVE_FACING_UNKNOWN)
+    {
+        return sil->primitive_facings[prim_index];
+    }
+
+    XG_DEBUGPRINT("\t\t\tFacingness of primitive %d is unknown, testing...\n", prim_index);
+
+    /* get the view vector to the primitive */
+    viewvect.i = sil->primitive_centroids[prim_index].x - sil->view_cone->origin.x;
+    viewvect.j = sil->primitive_centroids[prim_index].y - sil->view_cone->origin.y;
+    viewvect.k = sil->primitive_centroids[prim_index].z - sil->view_cone->origin.z;
+
+    /* front or back facing? */
+    if (cluNormalDotProduct(&viewvect, &sil->primitive_normals[prim_index]) >= 0)
+    {
+        sil->primitive_facings[prim_index] = XG_PRIMITIVE_FACING_BACK;
+    }
+    else
+    {
+        sil->primitive_facings[prim_index] = XG_PRIMITIVE_FACING_FRONT;
+    }
+
+    return sil->primitive_facings[prim_index];
+}
+
 static unsigned int edge_visibility(const XGSilhouette *sil, unsigned int half_edge_index)
 {    
     XGHalfEdge*  half_edge;
@@ -1062,54 +1097,10 @@ static unsigned int edge_visibility(const XGSilhouette *sil, unsigned int half_e
     XG_DEBUGPRINT("\t\tAdjacent to primitives %d and %d.\n", prim1_index, prim2_index);
    
     /* if the facingness of primitive #1 is unknown, compute it now. */
-    if (sil->primitive_facings[prim1_index] == XG_PRIMITIVE_FACING_UNKNOWN)
-    {
-        CLnormal viewvect;
-        
-        XG_DEBUGPRINT("\t\t\tFacingness of primitive %d is unknown, testing...\n", prim1_index);
-
-        /* get the view vector to the primitive */
-        viewvect.i = sil->primitive_centroids[prim1_index].x - sil->view_cone->origin.x;
-        viewvect.j = sil->primitive_centroids[prim1_index].y - sil->view_cone->origin.y;
-        viewvect.k = sil->primitive_centroids[prim1_index].z - sil->view_cone->origin.z;
-
-        /* determine the visibility of primitive #1 - front or back facing? */
-        if (cluNormalDotProduct(&viewvect, &sil->primitive_normals[prim1_index]) >= 0)
-        {
-            /* back facing */
-            sil->primitive_facings[prim1_index] = XG_PRIMITIVE_FACING_BACK;
-        }
-        else
-        {
-            /* front facing */
-            sil->primitive_facings[prim1_index] = XG_PRIMITIVE_FACING_FRONT;
-        }
-    }
+    primitive_facing(sil, prim1_index);
 
     /* if the facingness of primitive #2 is unknown, compute it now. */
-    if (sil->primitive_facings[prim2_index] == XG_PRIMITIVE_FACING_UNKNOWN)
-    {
-        CLnormal viewvect;
-
-        XG_DEBUGPRINT("\t\t\tFacingness of primitive %d is unknown, testing...\n", prim2_index);
-        
-        /* get the view vector to the primitive */
-        viewvect.i = sil->primitive_centroids[prim2_index].x - sil->view_cone->origin.x;
-        viewvect.j = sil->primitive_centroids[prim2_index].y - sil->view_cone->origin.y;
-        viewvect.k = sil->primitive_centroids[prim2_index].z - sil->view_cone->origin.z;
-
-        /* determine the visibility of primitive #2 - front or back facing? */
-        if (cluNormalDotProduct(&viewvect, &sil->primitive_normals[prim2_index]) >= 0)
-        {
-            /* back facing */
-            sil->primitive_facings[prim2_index] = XG_PRIMITIVE_FACING_BACK;
-        }
-        else
-        {
-            /* front facing */
-            sil->primitive_facings[prim2_index] = XG_PRIMITIVE_FACING_FRONT;
-        }
-    }
+    primitive_facing(sil, prim2_index);
 
     
     /* the next few lines are just debugging info */

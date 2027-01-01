@@ -481,7 +481,8 @@ void                 xg_topology_delete(XGTopology* topology);
 XGTopology*          xg_topology_copy(XGTopology* dest, const XGTopology* src);
 XGTopology*          xg_topology_default(XGTopology* topology);
 void                 xg_topology_write(const XGTopology* src, FILE* file);
-void                 xg_topology_write_region_dot_file(const XGTopology* topology, unsigned int edge_index, FILE* file);
+/* xg_topology_write_region_dot_file() declaration removed session 21:
+   declared since 2007, never defined anywhere (C5 residue). */
 void                 xg_topology_read(XGTopology* dest, FILE* file);
 bool                 xg_topology_print(const XGTopology* topology);
 bool                 xg_topology_print_region(const XGTopology* topology, unsigned int edge_index);

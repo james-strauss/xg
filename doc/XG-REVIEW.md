@@ -23,7 +23,7 @@ P2.5/P4.5). Everything else below remains OPEN.
 |---|---|---|
 | 🔴 Crash / abort (proven) | 7 → 5 | silhouette dead on arrival; split cascade (A2); A3/A4 RETRACTED s21 |
 | 🔴 Memory corruption (latent) | 5 → 4 | B1/B2 RETRACTED s21; B7-B9 real (session 20-21); real B3 leaks fixed |
-| 🟠 Logic errors | ~12 | `sizeof` predicate, `list_positions[first]`, dead `#if 0` test, `else` attached to `if(0)` |
+| 🟠 Logic errors | ~12 → 2 real + 6 retracted | FIXED: C2 (B1), C6, C8-cleanup; C3 dup of A2; C1/C4/C5/C7/C11/C12 false positives (s21) |
 | 🟡 Robustness/quality | ~25 | `exit(1)` everywhere, unchecked `CL_MALLOC`, unit confusion, perf hotspots |
 | ⚪ Design/dead code | ~15 | 11 declared-but-undefined functions, stale camelCase API, `#if 0` blocks |
 
@@ -297,37 +297,58 @@ yields NULL-store segfaults instead of diagnostics.
 
 ## C. Logic errors
 
-- **C1.** `xg_topology_edge_test_collider_valid()` (`xgtopology.c:1919`):
-  `if (collider->left_face)` is a **pointer-null test, not an index validity test** —
-  every valid face index passes. Should be `!= XG_NULL_INDEX`.
+- **C1.** **RETRACTED (false positive, session 21).**
+  `xg_topology_edge_test_collider_valid()` does not exist; no identifier
+  containing `collider` appears anywhere in src/ or include/. Baseline line
+  1919 is comment text. False positive #5 of the review.
 - **C2.** `p1_index > 0` instead of `!= XG_NULL_INDEX` in `build_adjacency_info`
   (`xgsilhouette.c:~170,195`): **face 0 is silently excluded** from all adjacency
   arrays, and `-1` sentinels (0xFFFFFFFF) pass `> 0`… both branches wrong. Latent under A1.
-- **C3.** `xg_lod_node_split()` corrupts `list_positions` (`xglod.c:~1290`):
-  `lod->list_positions[child1] = lod->active_nodes->first` records the **wrong link**
-  (should be the freshly-returned link from `xg_lod_node_add`); the "correct" line only
-  runs when `node_index == first`. The author's own TODO admits sibling-collapse list
-  positions are never updated. Since `xg_lod_node_collapse`, `xg_list_remove_item` and
-  `xg_lod_jump_collapse` all consume `list_positions[x]` as ground truth, corruption
-  propagates into removals that splice the wrong link out of `active_nodes`.
-- **C4.** The list-length overflow guard in the split loop sits on an **`else if (0)`
-  branch** — dead by construction; only one of the two intended guards runs.
-- **C5.** `xg_topology_print_region_dot_file()`'s entire body is inside `if (0)` —
-  prints nothing but still mallocs `used_polygons`/`edge_visited` (leaked). The declared
-  `xg_topology_write_region_dot_file` doesn't exist. `xg_topology_test_foldovers()` is an
-  empty stub and `xg_topology_edge_test_foldover()` hardcodes `return false` (real test
-  exists only as a commented block).
-- **C6.** `xg_half_edge_equal()` ignores the `opposite` field — mirror half-edges
-  compare equal.
-- **C7.** `xg_lod_refine()` while-loop condition `!ins->num_passes` — `num_passes` is
-  incremented at *pass start*, so the loop can terminate after 1 pass if `max_actions`
-  hits 0 mid-first-pass; termination is coupled to instrumentation, and instrumentation
-  counters are read-before-defaulted if callers skip `xg_instrumentation_default`
-  (`xg_instrumentation_new` doesn't zero).
-- **C8.** `edge_visibility()` back/front test uses `dot >= 0` for *back*-facing with view
-  vector `centroid − origin` — sign convention inverted vs the standard formulation and
-  silently depends on `cluNormalDotProduct(viewvec, normal)` direction; two near-identical
-  prim1/prim2 blocks (60 duplicated lines) invite drift.
+- **C3.** **DUPLICATE OF A2 — FIXED session 20 (Batch 2).** This is the
+  same `list_positions[child1] = active_nodes->first` line as A2's root
+  cause (recorded independently in the review). Fixed exactly as A2
+  describes — the freshly-appended link from `xg_list_add_item_end` is
+  now stored — and guarded thereafter by the Batch-2 verified-split
+  gate + frontier invariants checked by `xg_split_probe` after every
+  split (`list_positions[frontier_item] == link` for all members).
+- **C4.** **RETRACTED (false positive, session 21).** No `if (0)` or
+  `else if (0)` exists anywhere in src/ or demos/. The real split-loop
+  overflow guard (`split_nodes_list()`: `split_nodes->length >
+  XG_MAX_LIST_LENGTH`) is a live branch and fires (observed via
+  XG_TRACE DEFER/`length of list split_nodes exceeded maximum`). False
+  positive #6.
+- **C5.** **RETRACTED (false positive, session 21) except one residue.**
+  `xg_topology_print_region_dot_file()` has no `if (0)` — its body runs
+  fully (writes a graphviz digraph) and it DOES `xg_list_delete(region)`
+  at the end (no leak). `xg_topology_test_foldovers()` and
+  `xg_topology_edge_test_foldover()` do not exist (only the fully
+  implemented `xg_topology_edge_test_foldover_collapse`). Only true
+  residue: the header declared `xg_topology_write_region_dot_file()`
+  with no definition anywhere — declaration removed session 21 (one of
+  the 11 declared-but-undefined). False positive #7 (mostly).
+- **C6.** **FIXED session 21.** Real (the one plainly-real pure-code
+  finding of the C-list): `xg_half_edge_equal()` compared
+  end_vertex/left_face/prev/next/cost/collapsed/boundary but skipped
+  `opposite`, so `xg_topology_equal()` could pass two topologies whose
+  opposite links differed — exactly the field class the A2 corruption
+  family mutates. (The "mirror half-edges compare equal" side-claim was
+  wrong: mirrors differ in end_vertex/left_face.) Comparison added;
+  all probes re-pass including copy-equality paths.
+- **C7.** **RETRACTED (false positive, session 21).** `while (num_actions ||
+  !ins->num_passes)` guarantees at least one full pass by construction
+  (num_actions starts 0, !0 is true) — "terminate after 1 pass" is the
+  CORRECT minimum, not a bug. `xg_instrumentation_new` raw-malloc
+  matches every `xg_*_new` in the library (new+default is THE XG
+  idiom); every demo and probe calls `xg_instrumentation_default`. The
+  coupling to instrumentation is a design smell worth noting, but no
+  reachable defect exists. False positive #8.
+- **C8.** **Sign claim RETRACTED; duplication cleanup DONE session 21.**
+  `dot(centroid − viewpoint, normal) >= 0 → BACK` is algebraically the
+  SAME predicate as the textbook `dot(viewpoint − centroid, normal) > 0
+  → FRONT`; not inverted. The two prim1/prim2 blocks were verified
+  character-identical (no drift had occurred) and then merged into one
+  `primitive_facing()` helper, removing 40 duplicated lines.
+  Silhouette-vs-brute-force oracle still 0 mismatches.
 - **C9.** `xg_shadow_volume_set()`: `pt2 = (d+r)(d−r)` then `h = sqrt(pt2 + r²)` ≡ `d` —
   the elaborate tangency formula algebraically collapses to `h = d`; either the formula or
   the intent (tangent-plane offset) is wrong. Also `acos()` unclamped (NaN risk; same
@@ -368,14 +389,20 @@ yields NULL-store segfaults instead of diagnostics.
   (already pre-clamped; now uses the helper), `demos/intersecttest2.c`
   x2. Unit dot products rounding to 1+ulp previously produced silent
   NaN visibility.
-- **C11.** `xg_lod_split_nodes()`'s `split_nodes` array (capacity
-  `XG_LOD_MAX_SPLIT_NODES=1000`) is indexed by a `num_split_nodes` counter that is
-  *never incremented* in some append paths; when A2's cascade runs, the "(1000)" dump
-  reproduced is exactly this array at capacity.
-- **C12.** `xg_topology_cost_edge_metric(topology, edge, cost_metric)` **discards
-  `cost_metric`** and dispatches via `topology->lod_level`/a hardcoded switch — the
-  `XGCostMetric` enum is decorative at runtime re-costing; the metric choice is honored
-  only in the merge-tree builder.
+- **C11.** **RETRACTED (false positive, session 21).** No
+  `xg_lod_split_nodes()` function, no fixed-1000 array, and no
+  `num_split_nodes` counter exist. The real mechanism is
+  `split_nodes_list(XGLod*, XGList*, ...)` over a linked list with a
+  live `XG_MAX_LIST_LENGTH` guard; the "(1000)" dumps observed during
+  the A2 hunt were `xg_list_print` of that list inside the (now fixed)
+  mis-registration cascade — explained fully in the A2 writeup. False
+  positive #9.
+- **C12.** **RETRACTED (false positive, session 21).**
+  `xg_topology_cost_edge_metric()` does not exist. All four real
+  costing entry points (`xg_topology_cost_edges`, `_cost_edges_list`,
+  `_cost_edges_list_debug`, `_cost_edges_stats`) honor their
+  `cost_metric_type` through `pick_metric(cost_metric_type)` function
+  pointers (xgedgecostmetrics.c:602/663/727/803). False positive #10.
 
 ## D. Robustness / quality (representative)
 

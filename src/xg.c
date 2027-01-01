@@ -92,6 +92,32 @@ bool AlmostEqual2sComplement(float A, float B, int maxUlps)
 
   \note This string is internal to the library and is pre-allocated. The user should not free it.
 */
+/*!
+  \brief acos() with the input clamped to [-1, 1].
+
+  Unit-direction dot products routinely land at 1+epsilon / -1-epsilon
+  after float rounding; the 2007 code fed those straight to acos() and
+  silently propagated NaN through cone visibility tests (XG-REVIEW C9,
+  batch 4 session 21). At the endpoints the clamp returns the exact
+  0/pi angle, which is the geometrically correct limit.
+
+  \param x The value for which to compute the arc cosine.
+
+  \return The angle in radians in [0, pi].
+*/
+float xg_acos(float x)
+{
+    if (x <= -1.0f)
+    {
+	return 3.14159265358979323846f;
+    }
+    if (x >= 1.0f)
+    {
+	return 0.0f;
+    }
+    return (float)acos((double)x);
+}
+
 char* xg_define_translate(unsigned int define)
 {
     sprintf(print_string, "%s", enum_strings[define]);

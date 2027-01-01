@@ -80,7 +80,7 @@ static void render(void)
     glTranslatef(view_cone.origin.x, view_cone.origin.y, view_cone.origin.z);
     
     /* rotate to top of cone */
-    glRotatef(CL_RAD2DEG(-acos(view_cone.direction.k)), view_cone.direction.j, -view_cone.direction.i, 0.0f);
+    glRotatef(CL_RAD2DEG(-xg_acos(view_cone.direction.k)), view_cone.direction.j, -view_cone.direction.i, 0.0f);
     
     /* align the cone correctly */
     glRotatef(180.0f, 0.0f, 1.0f, 0.0f);

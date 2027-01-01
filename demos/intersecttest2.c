@@ -26,8 +26,8 @@ int shadow_volume_intersect_sphere(const XGShadowVolume* volume, const CLUsphere
       calculate the angle between the shadow volume cone direction and the
       temp cone direction
     */
-    angle = acos((cluNormalDotProduct(&volume->cone.direction,
-				      &temp_cone->direction)));
+    angle = xg_acos((cluNormalDotProduct(&volume->cone.direction,
+					 &temp_cone->direction)));  /* batch4: NaN-proof */
     
     /*
       determine the correct values for temp_cone_angle and volume_cone_angle
@@ -142,7 +142,7 @@ static void draw_cone(CLUcone* cone)
 #endif    
 
     /* align the cone correctly */
-    glRotatef(CL_RAD2DEG(-acos(cone->direction.k)), cone->direction.j, -cone->direction.i, 0.0f);
+    glRotatef(CL_RAD2DEG(-xg_acos(cone->direction.k)), cone->direction.j, -cone->direction.i, 0.0f);
     glRotatef(180.0f, 0.0f, 1.0f, 0.0f);
     
     /* move the cone slightly */

@@ -333,11 +333,41 @@ yields NULL-store segfaults instead of diagnostics.
   the intent (tangent-plane offset) is wrong. Also `acos()` unclamped (NaN risk; same
   class in `xgview_cone.c:373` `node_view_cone_intersection`, `xgsilhouette.c`
   `node_visibility`), and directional lights (`w==0`) are unhandled.
-- **C10.** Degrees/radians chaos (recurring, e.g. `node_visibility`,
-  `xgview_silhouette.c:130`): cone `half_angle` is degrees in some call paths and radians
-  in others (`cluSetConeSphereVertex` fills radians); `CL_DEG2RAD(cone.half_angle)` is
-  applied to already-radian values in `xg_shadow_volume_intersect_sphere`. Silent
-  conservatism — matches "works but why so coarse LOD" symptoms.
+  **Status session 21**: the algebra collapse is confirmed (`h = sqrt(d^2-r^2+r^2) = d`)
+  but is a *defensible* design (cap plane at occluder-centre distance), left in place
+  with the convoluted expression kept; the unclamped-`acos` NaN risk is FIXED via
+  `xg_acos()` (see C10). Remaining open: light-inside-occluder still yields NaN half
+  angles (that NaN is generated inside Clean3D `cluSetConeSphereVertex`, whose NaN
+  branch is faithfully-original — fix belongs to a Clean3D CLEAN variant, not XG),
+  and directional lights are still unhandled.
+- **C10.** Degrees/radians chaos — **AUDITED session 21: core claim
+  RETRACTED, one real unit bug FIXED** (full-unit probe:
+  `doc/probes/xg_units_acos_probe.c`).
+  *Retracted*: cone `half_angle` is **degrees in EVERY writer and
+  consumer**, verified against the Clean3D authority reconstructed from
+  the original libCLU disassembly: `cluConeAddCone` converts
+  `acos(dot)*90/M_PI_2` (= x180/pi) to degrees before adding half_angles;
+  `cluSetConeSphereVertex` likewise fills degrees (`atan2(...)*90/
+  M_PI_2`). Every XG site checked compares degrees-with-degrees
+  (`node_visibility` both variants, `set_view_half_angle` documents
+  degrees) or converts first (`xg_shadow_volume_intersect_sphere`
+  DEG2RADs both half_angles before comparing with the radian acos
+  result — the review had this backwards). Runtime proof: light at d=4,
+  occluder r=1 gives half_angle 14.4775 = asin(1/4) DEGREES.
+  *Real and fixed*: `demos/xgmrender.c` drove `xg_view_scale()` — which
+  assigns the ABSOLUTE half-angle in degrees — with a `view_scale =
+  0.2f` global in 0.1/0.01 steps: the first keypress collapsed the 45
+  degree view cone to a sub-degree pinhole, which is exactly the
+  "works but why so coarse LOD" symptom the review attributed to unit
+  mixing. Key steps are now degrees (45 start, 5/1 degree steps).
+  *Also fixed this pass (C9's acos sub-claim)*: new library helper
+  `xg_acos()` (clamp-then-acos, exact 0/pi at the endpoints) replaces
+  every raw `acos()` in cone paths — `xgview_silhouette.c` (gamma +
+  direction.k), `xgview_cone.c`, `xgview_lod.c`, `xgtopology.c`
+  (foldover normal-difference), `xgshadow_volume.c`, `xgsilhouette.c`
+  (already pre-clamped; now uses the helper), `demos/intersecttest2.c`
+  x2. Unit dot products rounding to 1+ulp previously produced silent
+  NaN visibility.
 - **C11.** `xg_lod_split_nodes()`'s `split_nodes` array (capacity
   `XG_LOD_MAX_SPLIT_NODES=1000`) is indexed by a `num_split_nodes` counter that is
   *never incremented* in some append paths; when A2's cascade runs, the "(1000)" dump

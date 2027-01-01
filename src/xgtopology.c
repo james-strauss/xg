@@ -2257,7 +2257,7 @@ bool xg_topology_edge_test_foldover_collapse(const XGTopology* topology, unsigne
     normal_difference_angles = (float*) CL_MALLOC(num_polynorms * sizeof(float));    
     for (i = 0 ; i < num_polynorms ; i++)
     {
-	normal_difference_angles[i] = CL_RAD2DEG(acos(cluNormalDotProduct(&pre_collapse_polynorms[i], &post_collapse_polynorms[i])));
+	normal_difference_angles[i] = CL_RAD2DEG(xg_acos(cluNormalDotProduct(&pre_collapse_polynorms[i], &post_collapse_polynorms[i])));
     }
     
     /* check the angles are not too large */

@@ -164,8 +164,8 @@ int xg_shadow_volume_intersect_sphere(const XGShadowVolume* volume, const CLUsph
       calculate the angle between the shadow volume cone direction and the
       temp cone direction
     */
-    angle = acos((cluNormalDotProduct(&volume->cone.direction,
-				      &temp_cone.direction)));
+    angle = xg_acos((cluNormalDotProduct(&volume->cone.direction,
+					 &temp_cone.direction)));  /* batch4: NaN-proof */
     
     /*
       determine the correct values for temp_cone_angle and volume_cone_angle

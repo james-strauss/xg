@@ -668,6 +668,7 @@ struct timeval*    xg_instrumentation_get_time(void);
 unsigned int       xg_instrumentation_calc_time(struct timeval* end, struct timeval* start);
 
 /* xg.c */
+float                xg_acos(float x);
 char*              xg_define_translate(unsigned int define);
 char*              xg_bool_translate(bool value);
 

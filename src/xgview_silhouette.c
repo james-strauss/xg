@@ -59,7 +59,7 @@ static unsigned int xg_view_silhouette_node_visibility(XGLod* lod, unsigned int 
 	
 	/* get the angle, gamma, between the view vector and the normal cone direction */
 	cos_gamma = cluNormalDotProduct(&viewvector, &node->normal_cone.direction);
-	gamma = CL_RAD2DEG(acos(cos_gamma));
+	gamma = CL_RAD2DEG(xg_acos(cos_gamma));  /* batch4: NaN-proof (C9 class) */
 	
 	/* if the angle from the node normal to the view vector is less than the node's
 	   normal cone's half angle, the node is visible. */
@@ -100,7 +100,7 @@ static void xg_view_silhouette_render(void)
     glTranslatef(view_cone.origin.x, view_cone.origin.y, view_cone.origin.z);
     
     /* rotate to top of cone */
-    glRotatef(CL_RAD2DEG(-acos(view_cone.direction.k)), view_cone.direction.j, -view_cone.direction.i, 0.0f);
+    glRotatef(CL_RAD2DEG(-xg_acos(view_cone.direction.k)), view_cone.direction.j, -view_cone.direction.i, 0.0f);
     
     /* align the cone correctly */
     glRotatef(180.0f, 0.0f, 1.0f, 0.0f);

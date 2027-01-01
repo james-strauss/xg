@@ -166,8 +166,15 @@ from the Clean3D sessions) — all three windows must render identically.
   (no creator deref in `xg_lod_default`; `xg_lod_node_add()` was never
   in the tree — see XG-REVIEW A3/A4 for proof). `xg_list_link_copy()`
   dead code DELETED (header + definition). **Batch 3 CLOSED.**
-* **Batch 4**: C10 degrees/radians unit audit across cone paths; C10's
-  unclamped `acos` calls.
+* **Batch 4**: DONE session 21. C10 unit audit: library cone algebra is
+  uniformly DEGREES (core claim retracted with disassembly-derived
+  authority + runtime probe); the real bug was xgmrender's pinhole
+  `view_scale` keys, fixed to degree semantics. All raw `acos()` in cone
+  paths replaced by new clamping `xg_acos()` helper; C9's `h = d`
+  collapse kept as defensible design, its acos fixed, NaN-inside-sphere
+  traced to Clean3D's faithful `cluSetConeSphereVertex` (deferred to a
+  CLEAN variant), directional lights still unhandled. Anchor probe
+  `doc/probes/xg_units_acos_probe.c` ("B4 PASS").
 * **Batch 5**: `exit(1)` → error-return conversion (biggest diff, do
   after small batches).
 

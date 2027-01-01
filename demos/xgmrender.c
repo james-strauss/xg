@@ -62,7 +62,12 @@ const GLfloat      XGM_MOVEMENT_STEP = 0.02;
 CLenum             xg_draw = XG_DRAW_NONE;
 
 XGView*            view;
-float              view_scale = 0.2f;
+/* BATCH 4 (C10, session 21): xg_view_*_scale() interprets its argument
+ * as the ABSOLUTE view-cone half-angle in DEGREES (the whole Clean3D/XG
+ * cone algebra is degrees - see doc/XG-REVIEW.md C10 audit). The old
+ * 0.2f + 0.1f steps turned the 45-degree default into a sub-degree
+ * pinhole on the first keypress, collapsing LOD selection. */
+float              view_scale = 45.0f;
 XGInstrumentation* ins;
 CLlight            light0;                                 /* lights for in front of and behind the object */
 CLlight            light1;
@@ -2084,25 +2089,25 @@ static void keyboard(unsigned char key, int x, int y)
 	break;
 	
     case '[':
-	view_scale -= 0.1f;
+	view_scale -= 5.0f;
 	view->xg_view_scale(view_scale);
 	glutPostRedisplay();
 	break;
 	
     case ']':
-	view_scale += 0.1f;
+	view_scale += 5.0f;
 	view->xg_view_scale(view_scale);
 	glutPostRedisplay();
 	break;
 	
     case '-':
-	view_scale -= 0.01f;
+	view_scale -= 1.0f;
 	view->xg_view_scale(view_scale);
 	glutPostRedisplay();
 	break;
 	
     case '=':
-	view_scale += 0.01f;
+	view_scale += 1.0f;
 	view->xg_view_scale(view_scale);
 	glutPostRedisplay();
 	break;

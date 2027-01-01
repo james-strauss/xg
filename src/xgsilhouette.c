@@ -835,7 +835,7 @@ static unsigned int node_visibility(XGNode* node, CLUcone* view_cone)
     }
 
     /* compute gamma (the angle between the view vector and the normal cone direction) */
-    gamma = CL_RAD2DEG (acos (cos_gamma));
+    gamma = CL_RAD2DEG (xg_acos (cos_gamma));
 
     XG_DEBUGPRINT("\tgamma = %.3f\n", gamma);
     

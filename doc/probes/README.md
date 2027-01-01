@@ -44,6 +44,10 @@ Current expectations (post batch-1 + batch-2 fixes):
   texcoords+edgeflags drop; xgm meshes carry colours/normals so those
   don't leak there). Any leak frame NOT named clCopyMesh is a NEW XG
   leak and fails the script (exit 5).
+- xg_units_acos_probe (batch-4 anchor, no model needed): xg_acos
+  endpoint clamping + cone units are DEGREES end-to-end
+  (asin(1/4)=14.4776deg) + shadow-volume IN/OUT classification.
+  "B4 PASS", exit 0.
 - Debug facility: XG_TRACE=1 on any libXG program prints
   SPLIT/COLLAPSE/TEST/INS-PARENT/INS-EDGE/DEFER-CYCLE/RESET-WIPE
   operations to stderr (see src/xglod.c).

@@ -296,3 +296,11 @@ findings previously recorded there: XX-01..XX-04 (XX-04 resolved -> IO-17).
   lifted into the library as `xg_topology_silhouette_edges()` and deleted
   from the demos (FIX-PLAN P2.5/P4.5); equivalence verified by 1081-line
   count-trace diff + byte-identical window captures + pre-key stdout diff.
+- `xgsilhouette`/`xgmultisilhouette`/`slodsilhouette` are LIGHT-silhouette
+  demos whose definition excludes boundary edges. On near-planar,
+  open-boundary models (e.g. the heightmap `data/rle.xgm`) they legitimately
+  compute ZERO silhouettes for any light position — verified byte-identical
+  between the pre-refactor binary (all 1081 sweep lines "0 of 24066") and
+  the post-refactor demos. Not a bug, but a demo/model pairing trap: use a
+  closed convex solid (e.g. `data/tetra.xgm`; with the light outside it
+  reports the expected 4 of 12 half-edges as silhouette) to see output.

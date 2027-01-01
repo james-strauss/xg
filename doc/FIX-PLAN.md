@@ -74,6 +74,26 @@ Safety argument for picking the silhouette subsystem first:
 * Delete the four phantom declarations that no longer match anything
   once renames land (history preserves them).
 
+### P2.5. New library utility lifted from the demos (implementation
+phase addition)
+The three silhouette demos each contain a near-identical
+`is_silhouette_edge()` (~90 lines x3) that computes silhouettes on **any
+`XGTopology` at the current LOD w.r.t. an arbitrary viewpoint/light**
+— semantically *different* from `XGSilhouette` (which answers "what to
+refine" on the fine hierarchy). The demo copies carry 15+ years of fixes
+the library never got (they handle `(unsigned)-1` opposite faces — the
+exact C2/B5 class bug). Lift the demo version into libXG as
+`xg_topology_silhouette_edges(topology, viewpoint, result_array)`;
+it also becomes the ground-truth oracle for P5.
+
+### P4.5. Demos converge on the utility
+Delete the three private `is_silhouette_edge()` copies (and their
+surrounding duplicated walks) from `demos/xgsilhouette.c`,
+`demos/xgmultisilhouette.c` (per-light parameter), and
+`demos/slodsilhouette.c`; call the library utility instead. These demos
+*run today*, so verify with before/after pixel capture (Xvfb/xwd recipe
+from the Clean3D sessions) — all three windows must render identically.
+
 ### P5. Verification battery
 1. **Baseline pinned first**: run `xg_silhouette_probe` (pre-fix build) →
    recorded abort. Tag `review-baseline`.

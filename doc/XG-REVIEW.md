@@ -55,6 +55,23 @@ lowest LOD triggers the dependent-split cascade (`xglod.c` split path walks
 `#if 0`'d out with the comment *"this causes segfaults sometimes"* (`xgmodel.c:~370`).
 Top-down is the only supported path; the top-down-only restriction is load-bearing, not lazy.
 
+**REPRO RECIPES (session 20; all pre-existing — the `v` key, which no
+reconstruction change touched, hits the identical edge-675 failure):**
+- `xgsilhouette data/wrinklehi.xgm` then `b` (or `v` stepped): crashes
+  ~angle 82 with `Cannot split edge 675 : Edge is not collapsed`.
+- `xgsilhouette data/wrinkle.xgm` + `b`: `Cannot split edge 806` ~angle 51.
+- `xgsilhouette data/torus.xgm` + `b`: instead hits finding **A6**
+  (`TECC: Edge 1005 is not a boundary but cant remove vertex 213
+  (previously removed 97)`) ~angle 278.
+- `rle.xgm` + `b` (or slodsil): the session-6 trace, `Cannot split edge
+  3718` + SIGABRT.
+
+The SLOD refine path is broken for every model tried; whether A2
+(invalid split cascade) or A6 (TECC race) fires first depends only on
+where the viewpoint walk leads. The session-20 animated sweeps neither
+cause nor worsen this: the per-tick call order is identical to the 2007
+synchronous loop.
+
 ### A3. `xg_lod_default()` segfaults when `merge_tree == NULL`
 `xglod.c:159` dereferences `lod->creator->merge_tree->num_nodes`; `lod->creator` is NULL
 for a fresh lod. `xg_lod_default(xg_lod_new())` is the documented idiom and it crashes

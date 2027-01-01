@@ -1,0 +1,15 @@
+# build artifacts
+*.o
+*.so
+*.so.*
+*.a
+src/build/
+demos/build/
+
+# editor / OS junk
+.DS_Store
+*.swp
+*~
+
+# local doxygen overrides
+doxygen_local.conf

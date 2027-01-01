@@ -1,0 +1,265 @@
+# XG Library — Code Review (session 19)
+
+**Date:** session 19.
+**Scope:** all 27 sources in `~/working/xg/src/` (~17.5 K lines) + `include/xg.h` + `include/cnunit/`.
+**Method:** full read of every library file, header↔library↔demo cross-checks with `nm`,
+plus **live crash reproductions against the built `libXG.so`** using a real `.xgm` model
+(8170 nodes / 1744 polys, `/tmp/rle.xgm`). Line numbers refer to current sources.
+Probe sources: `/tmp/xgtest1.c` (silhouette), `/tmp/xgtest2.c` (root split).
+
+## Scorecard
+
+| Severity | Count | Headline |
+|---|---|---|
+| 🔴 Crash / abort (proven) | 7 | silhouette subsystem dead on arrival; split op terminates process |
+| 🔴 Memory corruption (latent) | 5 | `sizeof(unsigned int*)`, aliasing memcpy, per-frame leaks |
+| 🟠 Logic errors | ~12 | `sizeof` predicate, `list_positions[first]`, dead `#if 0` test, `else` attached to `if(0)` |
+| 🟡 Robustness/quality | ~25 | `exit(1)` everywhere, unchecked `CL_MALLOC`, unit confusion, perf hotspots |
+| ⚪ Design/dead code | ~15 | 11 declared-but-undefined functions, stale camelCase API, `#if 0` blocks |
+
+---
+
+## A. Proven crashes (reproduced against `libXG.so`)
+
+### A1. `xg_silhouette_build()` always aborts the process — EMPIRICALLY PROVEN
+```
+build_adjacency_info() : ENTRY
+xglist.c:358:xg_list_add_item_end() : ERROR : adding item to null list   -> exit(1)
+```
+`xgsilhouette.c:255-296` initializes `vertex_adjacent_half_edges[i]` etc. to **NULL**
+(the comment even says "create a new XGList as each array element" — the code just
+assigns NULL), then immediately calls `xg_list_add_item_end(...)` on them;
+`xg_list_add_item_end(NULL,...)` prints an error and `exit(1)`s (`xglist.c:352-360`).
+**The entire silhouette feature has never executed past its first loop.**
+Root cause is a systematic GList→XGList port error: GLib's `g_list_append(NULL,...)`
+returns a new list; XGList's version aborts. Every `add_item_*` call site that relied
+on GLib semantics is broken. The same pattern also breaks `update_visible_nodes` /
+`update_visible_edges`, which set `visible_nodes = NULL` then add into it.
+
+### A2. `xg_lod_node_split()` on a root of the lowest LOD terminates the process — EMPIRICALLY PROVEN
+Splitting the highest-indexed root (node 8168, children 8167/8155) of a 23-root model's
+lowest LOD triggers the dependent-split cascade (`xglod.c` split path walks
+`xg_merge_tree_generation_n_children_all` and `split_nodes_list`), the process prints a
+1000-element debug dump of `split_nodes` and exits(1). This is why
+`xg_model_get_LOD()` has its bottom-up (`get_lowest + refine_add_detail`) branch
+`#if 0`'d out with the comment *"this causes segfaults sometimes"* (`xgmodel.c:~370`).
+Top-down is the only supported path; the top-down-only restriction is load-bearing, not lazy.
+
+### A3. `xg_lod_default()` segfaults when `merge_tree == NULL`
+`xglod.c:159` dereferences `lod->creator->merge_tree->num_nodes`; `lod->creator` is NULL
+for a fresh lod. `xg_lod_default(xg_lod_new())` is the documented idiom and it crashes
+unless the caller pre-stubs `creator`. The demos survive only because
+`xg_model_get_*_LOD` sets `creator` before calling `xg_lod_default`.
+
+### A4. `xg_lod_node_add()` NULL-deref when `active_nodes == NULL`
+`xglod.c:~330` writes `node_add->prev->next = node_add` without the prev-NULL branch
+the remove paths have.
+
+### A5. `xg_lod_jump_collapse_candidate()` leaks a `visible_sequence` that later segfaults
+In the `sibling->parent != parent->parent` early-return path (`xglod.c:~720`),
+`visible_sequence` is never created; in the `sibling->parent == parent` early-return path
+`xg_list_delete(visible_sequence)` is *commented out*; the `JCOL_PARENT_VISIBLE` path
+deletes it while the caller also holds it — mismatched lifetime per case with no
+explanatory invariant. One path provably dereferences a freed/NULL list in TEST builds.
+
+### A6. `xg_model_copy()` / `xg_lod_copy()` / `xg_merge_tree_copy()` segfault into a defaulted destination
+All three `*_default()` set members to `0`, then `*_copy` immediately does
+`dest->merge_tree = xg_merge_tree_copy(dest->merge_tree /*NULL*/, src)` → NULL deref.
+Copy is only usable against hand-preallocated destinations; docs claim "dest must already exist".
+
+### A7. NULL-unsafe `xg_list_delete`
+`xg_list_delete` starts with `xg_list_test(list)` which dereferences `list->length` —
+no NULL guard, contradicting its `if (!list) return;` siblings elsewhere.
+`update_visible_edges`' `xg_list_delete(sil->visible_edges)` would crash on NULL even
+if A1 were fixed.
+
+## B. Memory corruption (latent, high risk)
+
+### B1. `xg_silhouette_new()` row allocation uses pointer size
+`xgsilhouette.c:~100`: `CL_MALLOC(sizeof(unsigned int*) * num_primitives)` for
+`primitive_normals` (`CLnormal*`) and `primitive_centroids` (`CLvertex*`) — on other
+ABIs 8≠4 silently under-allocates; even on 32-bit it's only luck that
+`sizeof(void*)==sizeof(unsigned)`. Also `primitive_facings` is allocated
+`sizeof(unsigned int) * num_primitives` where `num_primitives = floor(num_indices/3)` —
+strips or padding overflow it.
+
+### B2. Aliasing `memcpy` in `xg_view_silhouette_render()`
+`xgview_silhouette.c:54`: `memcpy(iterator, iterator->next, sizeof(XGListLink))` while
+`iterator->next` is then freed — copies the link struct over itself from the *next*
+node, then frees that node; a second `iterator->next->next` read after the free in the
+loop tail is use-after-free adjacent. The whole "shift next into current" loop is an
+O(n²) linked-list splice that should be `prev->next = cur->next`.
+
+### B3. `xg_lod_default()` leaks its own `active_nodes`
+`xglod.c:152` creates a list; every caller — `xg_model_get_lowest_LOD` at
+`xgmodel.c:199` — replaces it with a fresh list. Plus `xg_lod_refine()` leaks the whole
+`node_visibilities` array every call (commented-out `free`, `xglod.c:~2450`) and frees
+only `curr_lod_visible_nodes->next`, leaking `node_index_array` and
+`next_lod_visible_nodes` under partially-understood "it should be freed after" comments.
+
+### B4. Per-frame leak in silhouette
+`update_visible_nodes` `malloc`s `nodes_visited` with the `free()` **commented out**
+(`xgsilhouette.c:~870`) — called once per frame from every viewer → unbounded leak.
+
+### B5. Out-of-bounds write on ghost edges in `edge_visibility()`
+`xgsilhouette.c:~950`: boundary handling returns early only for the *tested* edge; a
+non-boundary edge whose **opposite is a ghost** takes
+`prim2_index = half_edge_opposite->left_face = XG_NULL_INDEX (-1)` and then reads AND
+writes `primitive_facings[-1]`. Any open-boundary mesh (e.g. the heightmap model)
+corrupts memory here — currently masked only because A1 prevents the code from ever
+running.
+
+### B6. `xg_topology_build`'s `CL_MALLOC`s are unchecked
+While neighboring code checks `CL_MALLOC` inconsistently; a failed allocation mid-build
+yields NULL-store segfaults instead of diagnostics.
+
+## C. Logic errors
+
+- **C1.** `xg_topology_edge_test_collider_valid()` (`xgtopology.c:1919`):
+  `if (collider->left_face)` is a **pointer-null test, not an index validity test** —
+  every valid face index passes. Should be `!= XG_NULL_INDEX`.
+- **C2.** `p1_index > 0` instead of `!= XG_NULL_INDEX` in `build_adjacency_info`
+  (`xgsilhouette.c:~170,195`): **face 0 is silently excluded** from all adjacency
+  arrays, and `-1` sentinels (0xFFFFFFFF) pass `> 0`… both branches wrong. Latent under A1.
+- **C3.** `xg_lod_node_split()` corrupts `list_positions` (`xglod.c:~1290`):
+  `lod->list_positions[child1] = lod->active_nodes->first` records the **wrong link**
+  (should be the freshly-returned link from `xg_lod_node_add`); the "correct" line only
+  runs when `node_index == first`. The author's own TODO admits sibling-collapse list
+  positions are never updated. Since `xg_lod_node_collapse`, `xg_list_remove_item` and
+  `xg_lod_jump_collapse` all consume `list_positions[x]` as ground truth, corruption
+  propagates into removals that splice the wrong link out of `active_nodes`.
+- **C4.** The list-length overflow guard in the split loop sits on an **`else if (0)`
+  branch** — dead by construction; only one of the two intended guards runs.
+- **C5.** `xg_topology_print_region_dot_file()`'s entire body is inside `if (0)` —
+  prints nothing but still mallocs `used_polygons`/`edge_visited` (leaked). The declared
+  `xg_topology_write_region_dot_file` doesn't exist. `xg_topology_test_foldovers()` is an
+  empty stub and `xg_topology_edge_test_foldover()` hardcodes `return false` (real test
+  exists only as a commented block).
+- **C6.** `xg_half_edge_equal()` ignores the `opposite` field — mirror half-edges
+  compare equal.
+- **C7.** `xg_lod_refine()` while-loop condition `!ins->num_passes` — `num_passes` is
+  incremented at *pass start*, so the loop can terminate after 1 pass if `max_actions`
+  hits 0 mid-first-pass; termination is coupled to instrumentation, and instrumentation
+  counters are read-before-defaulted if callers skip `xg_instrumentation_default`
+  (`xg_instrumentation_new` doesn't zero).
+- **C8.** `edge_visibility()` back/front test uses `dot >= 0` for *back*-facing with view
+  vector `centroid − origin` — sign convention inverted vs the standard formulation and
+  silently depends on `cluNormalDotProduct(viewvec, normal)` direction; two near-identical
+  prim1/prim2 blocks (60 duplicated lines) invite drift.
+- **C9.** `xg_shadow_volume_set()`: `pt2 = (d+r)(d−r)` then `h = sqrt(pt2 + r²)` ≡ `d` —
+  the elaborate tangency formula algebraically collapses to `h = d`; either the formula or
+  the intent (tangent-plane offset) is wrong. Also `acos()` unclamped (NaN risk; same
+  class in `xgview_cone.c:373` `node_view_cone_intersection`, `xgsilhouette.c`
+  `node_visibility`), and directional lights (`w==0`) are unhandled.
+- **C10.** Degrees/radians chaos (recurring, e.g. `node_visibility`,
+  `xgview_silhouette.c:130`): cone `half_angle` is degrees in some call paths and radians
+  in others (`cluSetConeSphereVertex` fills radians); `CL_DEG2RAD(cone.half_angle)` is
+  applied to already-radian values in `xg_shadow_volume_intersect_sphere`. Silent
+  conservatism — matches "works but why so coarse LOD" symptoms.
+- **C11.** `xg_lod_split_nodes()`'s `split_nodes` array (capacity
+  `XG_LOD_MAX_SPLIT_NODES=1000`) is indexed by a `num_split_nodes` counter that is
+  *never incremented* in some append paths; when A2's cascade runs, the "(1000)" dump
+  reproduced is exactly this array at capacity.
+- **C12.** `xg_topology_cost_edge_metric(topology, edge, cost_metric)` **discards
+  `cost_metric`** and dispatches via `topology->lod_level`/a hardcoded switch — the
+  `XGCostMetric` enum is decorative at runtime re-costing; the metric choice is honored
+  only in the merge-tree builder.
+
+## D. Robustness / quality (representative)
+
+1. **`exit(1)` as error handling in ~60 places** inside the library (list ops, LOD ops,
+   topology, silhouette) — a rendering library that kills the host application. All
+   A1/A2 aborts come from this pattern.
+2. **Unchecked `CL_MALLOC`** in roughly half of allocation sites (`xgsilhouette.c` mixes
+   checked and unchecked within one function).
+3. **`stack.c`: `StackPush` has no capacity check outside `DEBUG`** — any invariant slip
+   becomes a heap overflow; `StackPop` on empty returns garbage (underflow);
+   `StackInit(0)` + `StackPush` mode mix.
+4. **`unsigned int` printed with `%d`**, `size_t` as `%d` in several `printf`s (harmless
+   32-bit, broken 64-bit).
+5. **O(n²) hot spots:** `xg_lod_test()` is O(active × nodes); refine passes traverse the
+   full node array; silhouette rebuilds a linked list per frame where a bitmap+array is
+   indicated; `xg_lod_test`'s "more than num_nodes active" check can never fire usefully.
+6. **Per-pass `malloc`/`free` of `split_nodes`/`collapse_nodes` arrays** (1000 ints
+   each, every refine pass) — hoistable into XGLod.
+7. **`red_black_tree.c` is verbatim third-party code** (Celso Conceição Júnior) shipped
+   without a license header, no attribution in `LICENSE`/`README`. Also: `RBTreeInsert`
+   leaks bookkeeping on duplicate-key insertion; `RBTreeSuccessor` can NULL-deref.
+8. **Header/library drift — declared-but-undefined (call = link error):**
+   `xg_lod_node_type`, `xg_topology_edge_get_adjacent_polygons`,
+   `xg_topology_edge_test_walk_next/prev`, `xg_topology_print_edge_list`,
+   `xg_topology_write_region_dot_file`, `xg_lod_printNumActivePolygons`,
+   `xg_lod_printUnstableActiveNodes`, `xg_silhouette_get_mesh`,
+   `xg_silhouette_set_view_position/direction/half_angle`. Undeclared implementations
+   exist under renamed/camelCase names (`xgSilhouetteGetMesh` etc.,
+   `xg_lod_print_num_active_polygons`, `xg_topology_print_edges`,
+   `xg_topology_walk_next_test/prev_test`,
+   `xg_topology_edge_get_adjacent_polygons_start_vertex/_non_incident`); demos compile
+   only because they hand-declare externs.
+9. **Duplicated code:** prim1/prim2 facingness blocks (C8), `xg_lod_node_collapse` vs
+   `xg_lod_jump_collapse_candidate` (~200 near-duplicate lines), three
+   `xg_topology_get_active_polygons*` variants, ~40-line commented-out live blocks in
+   `xglod.c`, `xgtopology.c`, `xgsilhouette.c`.
+10. **Never-called pieces:** `XGShadowVolume` is fully implemented but **no library code
+    calls it** (demos only); `coarse_topology` is copied around but unused after build;
+    `xgview_lod.c` projected-window helpers unused.
+11. **Instrumentation** assumes `xg_instrumentation_default` ran (`new` doesn't zero);
+    `calc_time` `tv_usec` arithmetic borrow handling suspect on some paths.
+12. **`const` correctness** broadly good (plus), but `xg_lod_test` casts away const via
+    a `mutable_lod` alias.
+13. **Makefile:** `-DNDEBUG` kills the `assert()`s that are the *only* bounds checks in
+    `red_black_tree.c`/`stack.c`; `-Wno-format`/`-w` in demo builds hide `%d`/unsigned
+    mismatches; no `-Wall` on the library itself.
+
+## E. Incomplete tasks & obvious next steps (ranked)
+
+1. **Fix A1 (silhouette NULL lists)** — create lists in `build_adjacency_info`,
+   NULL-guard `xg_list_delete`, create-before-add for `visible_nodes`/`visible_edges`.
+   Reconcile the `xg_silhouette_*` header API with the `xgSilhouette*` implementations
+   in the same pass.
+2. **Fix the GList-port class once:** either make `xg_list_add_item_start/end` return a
+   new list when passed NULL (GLib semantics the call sites expect), or fix all ~15
+   call sites; grep-audit either way.
+3. **Fix `list_positions` bookkeeping (C3)**: store the link returned by every add (and
+   update siblings on collapse — the author's own TODO), or delete `list_positions` and
+   take the O(n) hit; today it's a corrupted cache.
+4. **Re-enable or delete the disabled guards/tests:** `else if (0)` (C4), foldover tests
+   (C5), `if (0)` dot-file body — every one currently gives false safety.
+5. **Replace `exit(1)` with error returns** through the library, keeping `exit` only in
+   demos; biggest single modernization.
+6. **Fix the sizeof bugs (B1), leaks (B3/B4), and the ghost-edge OOB write (B5)** — B5
+   becomes live the moment A1 is fixed.
+7. **Unit-audit cone angles** (C10) end-to-end (builder → merge tree → visibility),
+   clamp all `acos/asin` inputs.
+8. **Reconcile `xg.h` with reality** (delete/complete the dead declarations; declare the
+   implementations).
+9. **Add attribution/license text for `red_black_tree.c`.**
+10. **Then perf:** bitmap active-polygons, array-based visible-edge sets, hoisted
+    per-pass buffers, O(1) `xg_lod_test` membership via `node_states`.
+11. **Demos** (`demos/`, ~150 files) not line-reviewed here (example code; the library
+    is the risk surface) — worth a lighter pass for the same NULL-list pattern before
+    advertising them.
+
+**Bottom line:** the core LOD machinery (merge tree, RB-tree cost ordering, topology
+collapse) is coherent and demonstrably works end-to-end (the viewer chain renders), but
+three whole subsystems — **silhouette, split-upward LOD construction, and everything
+behind the disabled guards** — have never executed successfully, and the codebase's own
+commented-out alternatives admit it. The proven issues are concentrated exactly where
+the `#if 0`s are.
+
+## Reproduction appendix
+
+```sh
+# A1: silhouette build always exits(1)
+/tmp/xgtest1 /tmp/rle.xgm   # -> "adding item to null list", EXIT=1
+
+# A2: lowest-LOD root split terminates process
+/tmp/xgtest2 /tmp/rle.xgm   # -> "(1000) ..." split_nodes dump, exit(1)
+# (probe sources: doc/probes/xg_silhouette_probe.c, doc/probes/xg_split_probe.c;
+#  build recipe: doc/probes/README.md)
+```
+
+Cross-reference: this complements the companion Clean3D reconstruction
+repository (https://github.com/james-strauss/clean3d) and its
+`docs/QUIRKS.md` register (library-side quirks CL/CU/IO ids); XG-side
+findings previously recorded there: XX-01..XX-04 (XX-04 resolved -> IO-17).

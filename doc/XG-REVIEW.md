@@ -301,6 +301,11 @@ findings previously recorded there: XX-01..XX-04 (XX-04 resolved -> IO-17).
   open-boundary models (e.g. the heightmap `data/rle.xgm`) they legitimately
   compute ZERO silhouettes for any light position — verified byte-identical
   between the pre-refactor binary (all 1081 sweep lines "0 of 24066") and
-  the post-refactor demos. Not a bug, but a demo/model pairing trap: use a
-  closed convex solid (e.g. `data/tetra.xgm`; with the light outside it
-  reports the expected 4 of 12 half-edges as silhouette) to see output.
+  the post-refactor demos. Not a bug, but a demo/model pairing trap.
+  Convex solids are near-degenerate demos too: a tetrahedron's light
+  silhouette is ALWAYS the same 4-edge loop (the count literally cannot
+  change; user-verified). Use non-convex closed models: `tools/mkgeom`
+  generates `data/torus.xgm` (counts 54-88 across light positions) and
+  `data/wrinkle.xgm` (harmonic-3 torus, counts 64-122 changing with
+  every light angle); `tools/silcount <model.xgm>` prints the
+  count-versus-light-position table.

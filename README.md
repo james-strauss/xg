@@ -7,7 +7,7 @@ base mesh while recording every removal in a **merge tree**, and then
 re-adds detail on demand — optionally only where the current viewpoint
 needs it (silhouette- and cone-based visibility).
 
-* Author: James Strauss (james@onetwenty.org)
+* Author: James Strauss
 * Contributors: Philip Hagen, Nick Lowe (see `AUTHORS`)
 * Home (historical): http://www.onetwenty.org/
 * License: BSD 3-Clause (see `LICENSE`)

@@ -518,6 +518,10 @@ void display(void)
 static bool         sweep_active = false;
 static unsigned int sweep_axis   = 0;   /* 0=XY 1=XZ 2=YZ */
 static unsigned int sweep_angle  = 0;
+static unsigned int sweep_mode   = 0;   /* 0='n' three-axis, 1='m' timed
+					   orbit (XZ + timing stats),
+					   2='b' SLOD orbit (XZ) */
+static unsigned int sweep_stats[360];
 
 static void sweep_place_light(void)
 {
@@ -546,12 +550,29 @@ static void sweep_place_light(void)
 static void sweep_tick(int value)
 {
     static const char* names[3] = { "XY", "XZ", "YZ" };
+    unsigned int ret;
 
     (void)value;
 
+    if (sweep_mode == 2)
+    {
+	/* 'b': refine the SLOD for this angle, faithful to the old
+	 * synchronous loop (which set use_slod every iteration) */
+	use_slod = true;
+	refine_xglod(sweep_angle);
+    }
+
     sweep_place_light();
 
-    update_silhouette(sweep_angle);
+    ret = update_silhouette(sweep_angle);
+    if (sweep_mode == 1)
+    {
+	/* 'm': the old loop collected update_silhouette's RETURN VALUE
+	 * (the silhouette edge COUNT) and ran calc_stats over it, so
+	 * the closing report is mean/stddev of the count across the
+	 * orbit - not of timings */
+	sweep_stats[sweep_angle] = ret;
+    }
 
     glutPostRedisplay();
 
@@ -561,20 +582,58 @@ static void sweep_tick(int value)
 	sweep_angle = 0;
 	sweep_axis++;
 
-	if (sweep_axis >= 3)
+	if ((int)sweep_axis >= (sweep_mode == 0 ? 3 : 2))
 	{
 	    sweep_active = false;
 	    sweep_axis = 0;
+
+	    if (sweep_mode == 1)
+	    {
+		xg_instrumentation_calc_stats(360, sweep_stats);
+	    }
+
 	    printf("sweep complete\n");
 	    fflush(stdout);
 	    return;
 	}
 
-	printf("%s\n", names[sweep_axis]);
+	if (sweep_mode == 0)
+	{
+	    printf("%s\n", names[sweep_axis]);
+	}
 	fflush(stdout);
     }
 
     glutTimerFunc(16, sweep_tick, 0);
+}
+
+static void sweep_begin(unsigned int mode)
+{
+    if (sweep_active)
+    {
+	return;
+    }
+
+    sweep_mode = mode;
+    sweep_axis = (mode == 0) ? 0 : 1;   /* m/b are XZ-only orbits */
+    sweep_angle = 0;
+    sweep_active = true;
+
+    if (mode == 0)
+    {
+	printf("XY\n");
+    }
+    else if (mode == 1)
+    {
+	printf("XZ orbit (count stats at end)\n");
+    }
+    else
+    {
+	printf("SLOD XZ orbit\n");
+    }
+    fflush(stdout);
+
+    glutTimerFunc(1, sweep_tick, 0);
 }
 
 static void keyboard(unsigned char key, int x, int y)
@@ -670,72 +729,20 @@ static void keyboard(unsigned char key, int x, int y)
 	printf("zoom = %f\n", clut_get_zoom());
 	break;
 
-	/* do an orbit */
+	/* do an orbit (animated; timing stats at completion) */
     case 'm':
-	{
-	    unsigned int angle;
-	    unsigned int num_samples;
-	    unsigned int* samples;
-	    
-	    num_samples = 360;
-	    samples = (unsigned int*) malloc (num_samples * sizeof(unsigned int));
-
-	    for (angle = 0 ; angle < num_samples ; angle++)
-	    {
-		/* create a camera position */
-		light->position[0] = sin(CL_DEG2RAD(angle));
-		light->position[1] = 0.0f;
-		light->position[2] = cos(CL_DEG2RAD(angle));
-
-		/* update silhouette */
-		samples[angle] = update_silhouette(angle);
-
-		/* redraw */
-		glutPostRedisplay();
-	    }
-
-	    xg_instrumentation_calc_stats(num_samples, samples);
-	}
-
+	sweep_begin(1);
 	break;
 
 	/* do 3 orbits */
     case 'n':
-	if (sweep_active)
-	{
-	    break;
-	}
-	sweep_active = true;
-	sweep_axis = 0;
-	sweep_angle = 0;
-	printf("XY\n");
-	fflush(stdout);
-	glutTimerFunc(1, sweep_tick, 0);
+	sweep_begin(0);
 	break;
 
-	/* do an orbit using slod */
+	/* do an orbit using slod (animated) */
     case 'b':
-	{
-	    unsigned int angle;
-
-	    for (angle = 0 ; angle < 360 ; angle++)
-	    {
-		/* create a camera position */
-		light->position[0] = sin(CL_DEG2RAD(angle));
-		light->position[1] = 0.0f;
-		light->position[2] = cos(CL_DEG2RAD(angle));
-
-		/* use the slod */
-		use_slod = true;
-		
-		/* refine SLOD */
-		refine_xglod(angle);
-		
-		/* update silhouette */
-		update_silhouette(angle);
-	    }
-	    break;
-	}
+	sweep_begin(2);
+	break;
 
 	/* step slod orbit */
     case 'v':

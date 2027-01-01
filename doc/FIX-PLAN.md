@@ -151,10 +151,12 @@ from the Clean3D sessions) — all three windows must render identically.
   models (rle refuses all root splits but stays valid); ASAN-clean;
   live `b` orbits on both historic crash models error-free.
   A2 is CLOSED. See `doc/XG-REVIEW.md` A2 for the full anatomy.
-* **Batch 3**: B2 (aliasing `memcpy` splice in
-  `xg_view_silhouette_render` — *live* code used by demos, small fix),
+* **Batch 3**: ~~B2~~ — RETRACTED session 21: B2 was a review false
+  positive (`xgview_silhouette.c` has no memcpy/list code at all; see
+  `doc/XG-REVIEW.md` B2 for the verification). Remaining Batch 3 scope:
   B3 (leaks in `xg_lod_default`/`refine`), A3/A4 (`xg_lod_default` NULL
-  creator, `node_add` prev-deref).
+  creator, `node_add` prev-deref); optional dead-code deletion of
+  `xg_list_link_copy()`.
 * **Batch 4**: C10 degrees/radians unit audit across cone paths; C10's
   unclamped `acos` calls.
 * **Batch 5**: `exit(1)` → error-return conversion (biggest diff, do

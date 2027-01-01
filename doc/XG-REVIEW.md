@@ -212,12 +212,27 @@ ABIs 8≠4 silently under-allocates; even on 32-bit it's only luck that
 `sizeof(unsigned int) * num_primitives` where `num_primitives = floor(num_indices/3)` —
 strips or padding overflow it.
 
-### B2. Aliasing `memcpy` in `xg_view_silhouette_render()`
-`xgview_silhouette.c:54`: `memcpy(iterator, iterator->next, sizeof(XGListLink))` while
-`iterator->next` is then freed — copies the link struct over itself from the *next*
-node, then frees that node; a second `iterator->next->next` read after the free in the
-loop tail is use-after-free adjacent. The whole "shift next into current" loop is an
-O(n²) linked-list splice that should be `prev->next = cur->next`.
+### B2. Aliasing `memcpy` in `xg_view_silhouette_render()` — **RETRACTED (false positive, session 21)**
+The original claim (`memcpy(iterator, iterator->next, sizeof(XGListLink))` self-splice
++ use-after-free at `xgview_silhouette.c:54`) does not exist. Verified against the
+`review-baseline` import commit (`c955b4e`) — this file was never edited, so the finding
+was wrong from the start, not since removed:
+* `xgview_silhouette.c` contains **no `memcpy` and no linked-list code at all**.
+* `xg_view_silhouette_render()` is a pure OpenGL view-cone renderer (`glutSolidCone`);
+it does not iterate or splice lists.
+* Line 54 is inside a *different* function (`xg_view_silhouette_node_visibility`, the
+  `acos`/normal-cone visibility test) and is ordinary arithmetic.
+* The only `memcpy(..., sizeof(XGListLink))` in the entire tree is
+  `xg_list_link_copy()` in `xglist_link.c`, which copies between separately-`malloc`ed
+  links (never aliasing) and has **zero callers** — dead code.
+* The real list-splice path (`xg_list_remove_item`) already uses a correct
+  `prev->next = cur->next` splice with a `protected_iterator` guard; there is no
+  O(n²) "shift next into current" loop anywhere.
+
+The description was a review-time misattribution of the dead `xg_list_link_copy` helper
+onto the wrong file/function (same class of error as the retracted B1). No code change
+is warranted. Optional cleanup only: `xg_list_link_copy()` is unused and could be
+deleted. Nothing in Batch 3 depends on B2.
 
 ### B3. `xg_lod_default()` leaks its own `active_nodes`
 `xglod.c:152` creates a list; every caller — `xg_model_get_lowest_LOD` at

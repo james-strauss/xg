@@ -41,7 +41,15 @@ void xg_lod_delete(XGLod* lod)
     free(lod->node_ops);
     free(lod->node_visibilities);
 
-    free(lod->active_polygons);
+    /* B3 fix (session 21): active_polygons is a one-layer bitmap
+     * (sizeof(bool*) layer array + one inner bool array; same
+     * convention in xg_lod_copy and xgmodel.c get_*_LOD) - the old
+     * code freed only the layer array, leaking every bitmap. */
+    if (lod->active_polygons)
+    {
+	free(lod->active_polygons[0]);
+	free(lod->active_polygons);
+    }
     xg_topology_delete(lod->topology);
     
     free(lod->list_positions);
@@ -2927,6 +2935,11 @@ bool xg_lod_test(const XGLod* lod)
 			printf("2 isnt here\n");
 			result = false;
 		    }
+
+		    /* B3 fix (session 21): per-face accessor result;
+		     * LeakSanitizer counted one leaked list per active
+		     * face per xg_lod_test call */
+		    xg_list_delete(polygon_vertices);
 		}
 	    } 
 	}

@@ -36,6 +36,14 @@ Current expectations (post batch-1 + batch-2 fixes):
   and xg_topology_walk_next() bounds-checks before dereference.
   xg_model_get_LOD's bottom-up #if 0 branch stays off (hardcoded
   xg_lod_remove_item(lod,3000) hack + open-boundary trees add no detail).
+- Leak policy (B3, session 21): `LEAKS=1 tools/build_asan_slod_probe.sh
+  <abs-model-path>` runs a second LeakSanitizer pass (probe includes full
+  LOD+model teardown). EXPECTED residual: leaks ONLY inside clCopyMesh =
+  Clean3D quirk CL-18, proven faithful A/B against the original 2007
+  libCL (wrinklehi 18432 B / 2 allocs, rle 69632 B / 2 allocs - the
+  texcoords+edgeflags drop; xgm meshes carry colours/normals so those
+  don't leak there). Any leak frame NOT named clCopyMesh is a NEW XG
+  leak and fails the script (exit 5).
 - Debug facility: XG_TRACE=1 on any libXG program prints
   SPLIT/COLLAPSE/TEST/INS-PARENT/INS-EDGE/DEFER-CYCLE/RESET-WIPE
   operations to stderr (see src/xglod.c).

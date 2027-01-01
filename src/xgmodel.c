@@ -195,8 +195,10 @@ XGLod* xg_model_get_lowest_LOD(XGModel* model)
     /* init the creator */
     lod->creator = model;
 
-    /* init the active_nodes_list */
-    lod->active_nodes = xg_list_default(xg_list_new());
+    /* B3 fix (session 21): xg_lod_default() already created and
+     * installed lod->active_nodes; the old code replaced it with a
+     * fresh list here, leaking the defaulted one on every call.
+     * (get_highest_LOD never had this bug - it uses the default.) */
 
     /* init the list positions */    
     lod->size_list_positions = model->merge_tree->num_nodes;

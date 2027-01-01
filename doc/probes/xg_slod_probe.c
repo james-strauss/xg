@@ -108,5 +108,11 @@ int main(int argc, char** argv)
 	return 4;
     }
     printf("lod + topology tests PASS\n");
+
+    /* B3 session 21: full teardown so LeakSanitizer sees a clean
+     * baseline and the delete paths themselves get exercised */
+    xg_lod_delete(lod);
+    xg_model_delete(model);
+
     return 0;
 }

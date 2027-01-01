@@ -234,12 +234,42 @@ onto the wrong file/function (same class of error as the retracted B1). No code 
 is warranted. Optional cleanup only: `xg_list_link_copy()` is unused and could be
 deleted. Nothing in Batch 3 depends on B2.
 
-### B3. `xg_lod_default()` leaks its own `active_nodes`
-`xglod.c:152` creates a list; every caller — `xg_model_get_lowest_LOD` at
-`xgmodel.c:199` — replaces it with a fresh list. Plus `xg_lod_refine()` leaks the whole
-`node_visibilities` array every call (commented-out `free`, `xglod.c:~2450`) and frees
-only `curr_lod_visible_nodes->next`, leaking `node_index_array` and
-`next_lod_visible_nodes` under partially-understood "it should be freed after" comments.
+### B3. `xg_lod_default()` leaks its own `active_nodes` — **PART FIXED, PART PHANTOM (session 21)**
+**Real, all fixed, LSAN-verified:**
+* `xg_model_get_lowest_LOD()` replaced the `active_nodes` list created
+  by `xg_lod_default()` with a fresh one, leaking the defaulted list on
+  every call (`get_highest_LOD` never had this). Replacement line
+  removed.
+* `xg_lod_delete()` freed the `active_polygons` layer array but not the
+  inner bool bitmap — every destroyed LOD leaked its polygon bitmap.
+  Now frees layer + inner array.
+* **Hot-path leak:** `split_edge_mesh()` fetched
+  `xg_topology_edge_get_adjacent_polygons_non_incident()` (a NEW-list
+  accessor) per split and never deleted it — LeakSanitizer counted 711
+  leaked lists + 2133 leaked links per 360-angle orbit on wrinklehi.
+  The collapse-path twin already deleted its copy; the split twin now
+  does too.
+* `xg_lod_test()` leaked one `xg_topology_edge_get_polygon_vertices()`
+  list per active face per call (3120 lists + 9360 links per run).
+  Deleted per iteration.
+  After these fixes the full probe orbit (360 refines + teardown, now
+  with `xg_lod_delete`/`xg_model_delete`) leaks only **2 allocations /
+  18,432 B — and both are Clean3D quirk CL-18** inside `clCopyMesh`
+  (NULL-source arrays dropped on the floor). Proven faithful by an A/B
+  LeakSanitizer oracle against the original 2007 `libCL.so`:
+  identical probe, identical 75,776 B / 4 allocations leaked by the
+  original and the reconstruction (`clean3d/tests/oracle_cl18_leak.c`).
+  Not an XG bug; do not "fix" here — a CLEAN-variant candidate.
+**Phantom (not substantiated, same class as retracted B1/B2):**
+* "`xg_lod_refine()` leaks the whole `node_visibilities` array every
+  call (commented-out free)": no commented-out free exists anywhere in
+  `xglod.c`; `node_visibilities` is a persistent LOD member that
+  refine only resets in place — nothing is allocated per call, nothing
+  leaks (LSAN agrees: zero hits there).
+* "leaks `node_index_array` and `next_lod_visible_nodes`": no such
+  variables exist anywhere in the tree (only `red_black_tree.c` has an
+  unrelated commented free). Every list allocated inside
+  `xg_lod_refine()` is deleted on all paths LSAN exercised.
 
 ### B4. Per-frame leak in silhouette — **FIXED** session 20 (eebfd7e)
 `update_visible_nodes` `malloc`s `nodes_visited` with the `free()` **commented out**

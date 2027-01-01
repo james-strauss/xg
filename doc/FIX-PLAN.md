@@ -154,7 +154,15 @@ from the Clean3D sessions) — all three windows must render identically.
 * **Batch 3**: ~~B2~~ — RETRACTED session 21: B2 was a review false
   positive (`xgview_silhouette.c` has no memcpy/list code at all; see
   `doc/XG-REVIEW.md` B2 for the verification). Remaining Batch 3 scope:
-  B3 (leaks in `xg_lod_default`/`refine`), A3/A4 (`xg_lod_default` NULL
+  ~~B3~~ — DONE session 21: real leaks were the `get_lowest_LOD`
+  active_nodes replacement, the `xg_lod_delete` active_polygons inner
+  layer, and two NEW-list accessor leaks (`split_edge_mesh` per split,
+  `xg_lod_test` per face); all fixed, LSAN residual is now exclusively
+  Clean3D CL-18 (proven faithful vs the original binary via
+  `clean3d/tests/oracle_cl18_leak.c`; `LEAKS=1` added to
+  `tools/build_asan_slod_probe.sh`). The review's
+  `node_visibilities`/`node_index_array` claims were phantom (see
+  XG-REVIEW B3). Remaining: A3/A4 (`xg_lod_default` NULL
   creator, `node_add` prev-deref); optional dead-code deletion of
   `xg_list_link_copy()`.
 * **Batch 4**: C10 degrees/radians unit audit across cone paths; C10's

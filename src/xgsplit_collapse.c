@@ -683,6 +683,12 @@ static void split_edge_mesh(XGTopology* topology, const XGNode* node, const XGNo
 	    /* printf("%s() : indices[%u] set %u\n", __FUNCTION__, three_times_item + 2, new_end); */
 	}
     }
+
+    /* B3 fix (session 21): the accessor returns a NEW list; this
+     * per-split leak (traced by LeakSanitizer through xg_lod_refine ->
+     * xg_topology_edge_split) is the hot-path twin of the collapse
+     * path, which already deletes its copy (top of this file). */
+    xg_list_delete(changed_polygons);
     
     /* mesh - update the normals to the orignal normals for these nodes */
     clCopyNormal(&topology->mesh->normals[child_node0->vertex_index], &child_node0->normal);

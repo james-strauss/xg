@@ -924,8 +924,17 @@ XGListLink* xg_list_highest(const XGList* list, unsigned int limit)
 	iterator = iterator->next;
     }
 
-    xg_list_link_delete(temp);
-    
+    if (highest == temp)
+    {
+	/* Nothing was <= limit. The 2007 code freed `temp` and returned
+	 * it anyway - a use-after-free whose recycled item-0 silently
+	 * aliasing real node 0 (xg_lod_refine_add_detail then re-tried
+	 * node 0 forever). Return NULL so callers can detect
+	 * exhaustion. */
+	xg_list_link_delete(temp);
+	return NULL;
+    }
+
     return highest;
 }
 

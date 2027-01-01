@@ -628,16 +628,50 @@ XGList* xg_topology_walk_next(const XGTopology* topology, unsigned int start_edg
     while ((topology->half_edges[look_edge].opposite != start_edge) && (edges->length < XG_MAX_WALK_LENGTH))
     { 
 	look_edge = topology->half_edges[look_edge].opposite;
+	/* ARRAY BOUNDS CHECK (A2 open-boundary residual, session 20):
+	 * corrupt tangles can steer a walk onto an out-of-range index;
+	 * dereferencing it would read (and later relabel) arbitrary
+	 * memory. Abort via the same exit(1) path the length guard
+	 * uses - interceptable by the verified-split machinery. */
+	if (look_edge >= topology->num_half_edges)
+	{
+	    CL_ERROR("walked off the half-edge array (%u >= %u)\n",
+		     look_edge, topology->num_half_edges);
+	    exit(1);
+	}
 	xg_list_add_item_end(edges, look_edge);
 	look_edge = topology->half_edges[look_edge].next;
+	if (look_edge >= topology->num_half_edges)
+	{
+	    CL_ERROR("walked off the half-edge array (%u >= %u)\n",
+		     look_edge, topology->num_half_edges);
+	    exit(1);
+	}
 	xg_list_add_item_end(edges, look_edge);
     }
   
     if (edges->length >= XG_MAX_WALK_LENGTH)
     {
+	XGListLink* dit;
+	XGHalfEdge* hes = topology->half_edges;
+
 	CL_ERROR("walked too long\n");
 	xg_list_print(edges);
 	CL_PRINTF("\n");
+
+	/* forensic dump (session 20, A2 boundary-ring diagnosis):
+	 * per-walked-half-edge state + its link targets, and a
+	 * duplicate-visit report showing where the cycle closes */
+	for (dit = edges->first ; dit ; dit = dit->next)
+	{
+	    unsigned int h = dit->item;
+	    CL_PRINTF("he %5u: end_v %6u face %6u prev %6u next %6u opp %6u %s%s\n",
+		      h,
+		      hes[h].end_vertex, hes[h].left_face,
+		      hes[h].prev, hes[h].next, hes[h].opposite,
+		      hes[h].collapsed ? "COLLAPSED" : "         ",
+		      hes[h].boundary ? " BOUNDARY" : "");
+	}
 	exit(1);
     }
     

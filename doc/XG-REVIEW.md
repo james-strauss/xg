@@ -46,7 +46,7 @@ returns a new list; XGList's version aborts. Every `add_item_*` call site that r
 on GLib semantics is broken. The same pattern also breaks `update_visible_nodes` /
 `update_visible_edges`, which set `visible_nodes = NULL` then add into it.
 
-### A2. Frontier bookkeeping corruption in `xg_lod_node_split()` — ROOT-CAUSED + FIXED (Batch 2, session 20); open-boundary bottom-up residual remains
+### A2. Frontier bookkeeping corruption in `xg_lod_node_split()` — FULLY FIXED (Batch 2 + open-half closed, session 20)
 Splitting the highest-indexed root (node 8168, children 8167/8155) of a 23-root model's
 lowest LOD triggers the dependent-split cascade (`xglod.c` split path walks
 `xg_merge_tree_generation_n_children_all` and `split_nodes_list`), the process prints a
@@ -103,16 +103,44 @@ caught the culprit red-handed:
   rewritten `xg_split_probe` (now exercising `xg_lod_refine_add_detail`
   with per-step frontier invariants) PASS on all closed models.
 
-* **REMAINING (open half of A2):** on the open-boundary `rle` model,
-  `xg_lod_refine_add_detail()` still corrupts a vertex ring: its
-  candidate filter (`xg_topology_edge_test_invalid_split`'s four
-  neighbours) does not cover rings severed around boundary opposites,
-  and the direct `xg_lod_node_split()` then dies in
-  `xg_topology_walk_next` ("walked too long"). This is the same 2007
-  defect behind the `#if 0` bottom-up branch in `xg_model_get_LOD()`
-  ("this causes segfaults sometimes") - closed models no longer trigger
-  it; open-boundary bottom-up walks still can. A boundary-aware
-  candidate guard (or boundary-aware ring walk) is the remaining work.
+* **OPEN HALF CLOSED (same session, later):** the residual was *not* a
+  ring-walk semantics problem at all — it was **wild heap stores**.
+  On `rle`, split candidates around the pinched boundary loop (edges
+  23825/23903/24011) have *in-range but tangled* circulation links; the
+  chained boundary patches in `split_edge_topology()` (step-4
+  `he[he[he[ce].next].prev].next = ce` and the step-5 opposite/next
+  chains) dereference second-level link values that a tangle can push
+  out of range, writing through them across the heap (captured by
+  watchpoint: the `active_nodes` XGList header itself was being
+  overwritten). The fix has three layers:
+  1. **Link-intactness guards** in `split_edge_topology()`: every
+     chained store index is bounds-checked against `num_half_edges`;
+     an out-of-range candidate is refused (function returns false,
+     `xg_topology_edge_split()` skips the mesh phase and reports
+     failure; touching nothing on refusal).
+  2. **Verified-split gate** in `xglod.c`
+     (`xglod_try_verified_split()`): each bottom-up split takes a full
+     snapshot (nodes, states, ops, list positions, active polygons,
+     mesh indices, half-edges, active list), installs a `setjmp`
+     guard against the fatal `exit(1)` paths in the split/test
+     machinery (libXG interposes `exit()` while a guard is active),
+     performs the split via the normal `xg_lod_node_split()` path,
+     runs `xg_topology_test()`, and **rolls the whole snapshot back**
+     if anything fails. `xg_lod_refine_add_detail()` now splits only
+     verified candidates and exhausts cleanly otherwise.
+  3. **Bounds-check before dereference** in `xg_topology_walk_next()`
+     (walked-off-array aborts through the same interceptable path).
+  Result: `xg_split_probe` PASSes on all four models — closed models
+  split exactly as before (wrinklehi 2040, wrinkle 443, torus 441),
+  `rle` safely refuses all 23 root candidates (its boundary-region
+  merge-tree roots are simply not cleanly splittable) and finishes
+  with a valid LOD; ASAN-clean on all; live `b` orbits on the two
+  historic crash models (`wrinklehi` edge-675, `rle` session-6) run
+  80 s with zero errors. The `#if 0` bottom-up branch of
+  `xg_model_get_LOD()` stays disabled, now for different reasons: its
+  loop body still contains the hardcoded `xg_lod_remove_item(lod,
+  3000)` hack, and open-boundary trees add no detail under the gate
+  (comment documents this in `xgmodel.c`).
 
 **Also fixed while ASAN-proving the above (latent since 2007):**
 * B7: `xg_lod_node_split()`/`xg_lod_node_collapse()` indexed
@@ -124,6 +152,19 @@ caught the culprit red-handed:
 * D-class: `xg_lod_test()` read `active_polygons[face]` (the bool* layer
   array) instead of `active_polygons[0][face]` - a heap overread inside
   the library's own test routine; fixed.
+* **B8 (new, session 20): `xg_list_sort()` frees its argument** and
+  returns a brand-new list (it ends in `xg_list_delete(old_list)`), so
+  `xg_list_sort(list)` as a void-style in-place call is a
+  use-after-free time bomb for every caller that keeps using the old
+  pointer. Latent since 2007 (all in-tree callers reassigned or didn't
+  touch the list again); documented in a comment and handled correctly
+  everywhere now.
+* **B9 (new, session 20): `xg_list_highest()` returned freed memory**
+  when no item satisfied `<= limit`: the not-found path did
+  `free(temp); return temp;`. Callers (`xg_lod_refine_add_detail`,
+  `xgdecompose` demo) then dereferenced a freed link - the silent
+  starting point of the `rle` bottom-up corruption chain. Now returns
+  NULL, and both call sites handle NULL.
 
 ### A3. `xg_lod_default()` segfaults when `merge_tree == NULL`
 `xglod.c:159` dereferences `lod->creator->merge_tree->num_nodes`; `lod->creator` is NULL

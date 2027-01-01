@@ -523,7 +523,7 @@ bool                 xg_topology_edge_test_walk_next(const XGTopology* topology,
 bool                 xg_topology_edge_test_walk_prev(const XGTopology* topology, unsigned int start_edge);
 
 void                 xg_topology_edge_collapse(XGTopology* topology, const XGNode* node);
-void                 xg_topology_edge_split(XGTopology* topology, const XGNode* node, const XGNode* child_node0, const XGNode* child_node1);
+bool                 xg_topology_edge_split(XGTopology* topology, const XGNode* node, const XGNode* child_node0, const XGNode* child_node1);
 
 XGList*              xg_topology_edge_get_adjacent_vertices_start_vertex(const XGTopology* topology,
 									 unsigned int edge_index);

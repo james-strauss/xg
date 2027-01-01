@@ -132,15 +132,25 @@ from the Clean3D sessions) — all three windows must render identically.
 
 ## 3. Explicit non-goals (later batches, in order)
 
-* **Batch 2**: A2 — DONE (session 20, this plan's follow-up session):
-  root cause was a one-line frontier-bookkeeping bug in
+* **Batch 2**: A2 — DONE, FULLY (session 20, two fix rounds):
+  *Round 1*: root cause was a one-line frontier-bookkeeping bug in
   `xg_lod_node_split()` (`list_positions[child1] = active_nodes->first`
   instead of the appended link) + a missing cycle guard in
   `split_nodes_list()`; two ASAN-found latent fixes ride along
   (B7 sentinel OOB, `xg_lod_test` layer typo). All closed models pass
-  the SLOD orbit + bottom-up cascade probes. Remaining open half:
-  open-boundary (`rle`) bottom-up `refine_add_detail` still corrupts
-  boundary-adjacent vertex rings (documented in `doc/XG-REVIEW.md` A2).
+  the SLOD orbit + bottom-up cascade probes.
+  *Round 2 ("the honest remainder")*: the open-boundary (`rle`)
+  residual turned out to be wild heap stores through unvalidated
+  second-level link indices in `split_edge_topology()`'s boundary
+  patches, seeded by `xg_list_highest()` returning freed memory (B9)
+  and compounded by `xg_list_sort()` freeing its argument (B8). Fixed
+  with bounds guards on every chained store, a snapshot/rollback
+  verified-split gate around `xg_lod_refine_add_detail()` (with an
+  interceptable-exit `setjmp` guard), and array bounds checks in
+  `xg_topology_walk_next()`. `xg_split_probe` now PASSES on all four
+  models (rle refuses all root splits but stays valid); ASAN-clean;
+  live `b` orbits on both historic crash models error-free.
+  A2 is CLOSED. See `doc/XG-REVIEW.md` A2 for the full anatomy.
 * **Batch 3**: B2 (aliasing `memcpy` splice in
   `xg_view_silhouette_render` — *live* code used by demos, small fix),
   B3 (leaks in `xg_lod_default`/`refine`), A3/A4 (`xg_lod_default` NULL

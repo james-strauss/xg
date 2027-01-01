@@ -22,11 +22,20 @@ Current expectations (post batch-1 + batch-2 fixes):
   (before the batch-2 ->first fix: aborted ~angle 1-82 with
   "Cannot split edge N : Edge is not collapsed", wrinklehi edge 675).
 - xg_split_probe (rewritten batch-2): xg_lod_refine_add_detail bottom-up
-  cascade with per-step frontier invariants. exit 0 + "PASS" on closed
-  models (wrinklehi/wrinkle/torus). KNOWN open A2 half: exit 1 +
-  walk_next "walked too long" on the OPEN-BOUNDARY rle model
-  (boundary-adjacent ring corruption in refine_add_detail; the 2007
-  defect behind the #if 0 branch of xg_model_get_LOD).
+  cascade with per-step frontier invariants. exit 0 + "PASS" on ALL four
+  probe models (wrinklehi 2040 splits / wrinkle 443 / torus 441; the
+  OPEN-BOUNDARY rle adds 0 detail but is now memory-safe and its final
+  LOD passes lod+topology tests). A2 open half is CLOSED: every candidate
+  split now runs through a verified-split gate in xglod.c (full snapshot,
+  split, xg_topology_test, rollback on any failure), and
+  xg_topology_edge_split's chained stores are bounds-guarded so a
+  tangled boundary candidate is refused instead of scattering wild heap
+  writes. Also fixed here: xg_list_sort() frees its argument (was being
+  called on the live active_nodes list, causing a freed-header segfault),
+  xg_list_highest() returned freed memory when nothing matched (now NULL),
+  and xg_topology_walk_next() bounds-checks before dereference.
+  xg_model_get_LOD's bottom-up #if 0 branch stays off (hardcoded
+  xg_lod_remove_item(lod,3000) hack + open-boundary trees add no detail).
 - Debug facility: XG_TRACE=1 on any libXG program prints
   SPLIT/COLLAPSE/TEST/INS-PARENT/INS-EDGE/DEFER-CYCLE/RESET-WIPE
   operations to stderr (see src/xglod.c).

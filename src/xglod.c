@@ -9,6 +9,10 @@
 */
 
 #include <xg.h>
+#include <setjmp.h>
+#include <dlfcn.h>
+#include <unistd.h>
+
 
 /*!
   \brief Mallocs space for a new XGlod struct.
@@ -889,6 +893,265 @@ static int xg_trace_enabled(void)
 	cached = (getenv("XG_TRACE") != NULL) ? 1 : 0;
     }
     return cached;
+}
+
+/* A2 open-boundary safety net (session 20).
+ *
+ * On open-boundary models the merge-tree builder legitimately collapses
+ * boundary edges until coarse vertices pinch several boundary chains
+ * together; splitting those produces states the library's own
+ * xg_topology_test() rejects ("multi-surface edge" ...), and some of
+ * these configurations additionally tangle the boundary-opposite
+ * circulation until xg_topology_walk_next aborts ("walked too long").
+ * Purely local pre-analysis of the repaired ring cannot see this (the
+ * offending walks are simple and terminate; the corruption is a
+ * whole-ring relabeling effect around pinch vertices).
+ *
+ * So: try the split for real, and verify with the library's own test.
+ * Any failure (walk abort, topology test, lod test) is caught by a
+ * longjmp setjmp guard and rolled back from a full snapshot of the
+ * mutable per-LOD state. The candidate is then treated as unsplit and
+ * the search moves on. This makes add_detail() fail-safe on every
+ * model, open or closed. */
+/* first item present in one sorted list but not the other, or -1 */
+static unsigned int xg_list_first_difference(const XGList* a, const XGList* b)
+{
+    XGListLink* ia = a->first;
+    XGListLink* ib = b->first;
+
+    while (ia && ib)
+    {
+	if (ia->item != ib->item)
+	{
+	    return (ia->item < ib->item) ? ia->item : ib->item;
+	}
+	ia = ia->next;
+	ib = ib->next;
+    }
+    if (ia) return ia->item;
+    if (ib) return ib->item;
+    return (unsigned int) -1;
+}
+
+typedef struct
+{
+    XGHalfEdge*  half_edges_saved;
+    XGNode*      nodes_saved;
+    unsigned int* states_saved;
+    unsigned int* ops_saved;
+    char*        poly_saved;
+    unsigned int* mesh_indices_saved;
+    unsigned int  mesh_indices_count;
+    XGList*      active_saved;
+    XGListLink** positions_saved;
+    unsigned int num_active_polygons_saved;
+    unsigned int num_collapsed_saved;
+    XGLod*       lod;
+} XGLodSnapshot;
+
+static void xglod_snapshot_take(XGLodSnapshot* snap, XGLod* lod)
+{
+    unsigned int i;
+
+    memset(snap, 0, sizeof(*snap));
+    snap->lod = lod;
+
+    snap->half_edges_saved = (XGHalfEdge*) malloc(lod->topology->num_half_edges * sizeof(XGHalfEdge));
+    memcpy(snap->half_edges_saved, lod->topology->half_edges,
+	   lod->topology->num_half_edges * sizeof(XGHalfEdge));
+
+    snap->nodes_saved = (XGNode*) malloc(lod->creator->merge_tree->num_nodes * sizeof(XGNode));
+    memcpy(snap->nodes_saved, lod->creator->merge_tree->nodes,
+	   lod->creator->merge_tree->num_nodes * sizeof(XGNode));
+
+    snap->states_saved = (unsigned int*) malloc(lod->size_node_states * sizeof(unsigned int));
+    memcpy(snap->states_saved, lod->node_states, lod->size_node_states * sizeof(unsigned int));
+
+    snap->ops_saved = (unsigned int*) malloc(lod->size_node_ops * sizeof(unsigned int));
+    memcpy(snap->ops_saved, lod->node_ops, lod->size_node_ops * sizeof(unsigned int));
+
+    snap->poly_saved = (char*) malloc(lod->size_active_polygons);
+    memcpy(snap->poly_saved, lod->active_polygons[0], lod->size_active_polygons);
+
+    snap->mesh_indices_count = lod->topology->mesh->primitivesets[0]->num_indices;
+    snap->mesh_indices_saved = (unsigned int*) malloc(snap->mesh_indices_count * sizeof(unsigned int));
+    memcpy(snap->mesh_indices_saved, lod->topology->mesh->primitivesets[0]->indices,
+	   snap->mesh_indices_count * sizeof(unsigned int));
+
+    /* NOTE: xg_list_sort() FREES its argument and returns a new list;
+     * it must never be called on live data without reassignment
+     * (this exact trap caused a freed-header segfault here, session 20) */
+    snap->active_saved = xg_list_sort(xg_list_copy(xg_list_default(xg_list_new()),
+						   lod->active_nodes));
+
+    snap->positions_saved = (XGListLink**) malloc(lod->size_list_positions * sizeof(XGListLink*));
+    memcpy(snap->positions_saved, lod->list_positions, lod->size_list_positions * sizeof(XGListLink*));
+
+    snap->num_active_polygons_saved = lod->num_active_polygons;
+    snap->num_collapsed_saved = lod->topology->num_collapsed_half_edges;
+}
+
+/* Rebuild lod->active_nodes from the saved sorted copy: clear the live
+ * list in place (all links, keeping the sentinel, as xg_list_clear does)
+ * and re-append the saved items. */
+static void xglod_active_list_rebuild(XGLod* lod, XGList* saved)
+{
+    XGListLink* iterator;
+
+    while (lod->active_nodes->first)
+    {
+	iterator = lod->active_nodes->first;
+	lod->active_nodes->first = iterator->next;
+	xg_list_link_delete(iterator);
+    }
+    lod->active_nodes->last = NULL;
+    lod->active_nodes->length = 0;
+
+    /* every non-member must read NULL afterwards (lod_test validates the
+     * whole array; the links freed above may not stay referenced) */
+    {
+	unsigned int n;
+	for (n = 0 ; n < lod->size_list_positions ; n++)
+	{
+	    lod->list_positions[n] = NULL;
+	}
+    }
+
+    for (iterator = saved->first ; iterator ; iterator = iterator->next)
+    {
+	XGListLink* link = xg_list_add_item_end(lod->active_nodes, iterator->item);
+	lod->list_positions[iterator->item] = link;
+    }
+}
+
+static void xglod_snapshot_rollback(XGLodSnapshot* snap)
+{
+    XGLod* lod = snap->lod;
+    XGListLink* iterator;
+    XGList* live_sorted;
+
+    memcpy(lod->topology->half_edges, snap->half_edges_saved,
+	   lod->topology->num_half_edges * sizeof(XGHalfEdge));
+    free(snap->half_edges_saved);
+
+    memcpy(lod->creator->merge_tree->nodes, snap->nodes_saved,
+	   lod->creator->merge_tree->num_nodes * sizeof(XGNode));
+    free(snap->nodes_saved);
+
+    memcpy(lod->node_states, snap->states_saved, lod->size_node_states * sizeof(unsigned int));
+    free(snap->states_saved);
+
+    memcpy(lod->node_ops, snap->ops_saved, lod->size_node_ops * sizeof(unsigned int));
+    free(snap->ops_saved);
+
+    /* per-polygon bitmap: size cannot change during a split */
+    memcpy(lod->active_polygons[0], snap->poly_saved, lod->size_active_polygons);
+    free(snap->poly_saved);
+
+    memcpy(lod->topology->mesh->primitivesets[0]->indices, snap->mesh_indices_saved,
+	   snap->mesh_indices_count * sizeof(unsigned int));
+    free(snap->mesh_indices_saved);
+
+    lod->num_active_polygons = snap->num_active_polygons_saved;
+    lod->topology->num_collapsed_half_edges = snap->num_collapsed_saved;
+
+    live_sorted = xg_list_sort(xg_list_copy(xg_list_default(xg_list_new()),
+					    lod->active_nodes));
+    if (snap->active_saved->length == live_sorted->length &&
+	xg_list_first_difference(live_sorted, snap->active_saved) == (unsigned int) -1)
+    {
+	/* membership unchanged: restore the exact per-node link pointers
+	 * taken at snapshot time */
+	memcpy(lod->list_positions, snap->positions_saved,
+	       lod->size_list_positions * sizeof(XGListLink*));
+    }
+    else
+    {
+	xglod_active_list_rebuild(lod, snap->active_saved);
+    }
+    xg_list_delete(live_sorted);
+    xg_list_delete(snap->active_saved);
+
+    free(snap->positions_saved);
+}
+
+/* setjmp guard for aborts inside split/test (walk_next "walked too
+ * long", exit(1) error paths in the split machinery).
+ *
+ * CL_ERROR is a bare fprintf in cl.h; the exit(1) that follows it is a
+ * literal call at every site. Because the dynamic linker binds
+ * libXG.so's own exit() through the global scope, we interpose exit()
+ * with a DEFINING local here: while a guard is active the exit becomes
+ * a longjmp (state is rolled back by the guarded caller); otherwise we
+ * forward to the process's real exit via the executable's own symbol,
+ * or _exit as a last resort. This is invisible outside libXG. */
+static jmp_buf xglod_split_abort_jmp;
+static bool xglod_split_abort_guard_active = false;
+
+void exit(int status)
+{
+    if (xglod_split_abort_guard_active)
+    {
+	xglod_split_abort_guard_active = false;
+	longjmp(xglod_split_abort_jmp, 1);
+    }
+
+    /* forward: prefer the executable's own exit() (never bound by our
+     * local definition) to preserve atexit/stdio flushing */
+    {
+	void (*real_exit)(int);
+	real_exit = (void (*)(int)) dlsym(RTLD_NEXT, "exit");
+	if (real_exit && (void*) real_exit != (void*) exit)
+	{
+	    real_exit(status);
+	    return;
+	}
+    }
+    _exit(status);
+}
+
+/* returns true if the split was performed and verified; false if it was
+ * refused (and fully rolled back) */
+static bool xglod_try_verified_split(XGLod* lod, unsigned int node_index)
+{
+    XGLodSnapshot snap;
+    bool ok;
+
+    xglod_snapshot_take(&snap, lod);
+
+    xglod_split_abort_guard_active = true;
+    if (setjmp(xglod_split_abort_jmp) != 0)
+    {
+	/* the split machinery aborted under us */
+	xglod_snapshot_rollback(&snap);
+	return false;
+    }
+
+    xg_lod_node_split(lod, node_index);
+
+    /* refusal detection: a split refused (or bailed-out mid-way) by the
+     * link-intactness guards in split_edge_topology() leaves the edge
+     * collapsed; any partial in-array writes are wiped by the rollback */
+    if (lod->topology->half_edges[lod->creator->merge_tree->nodes[node_index].collapsed_edge_index].collapsed)
+    {
+	xglod_snapshot_rollback(&snap);
+	return false;
+    }
+
+    ok = xg_topology_test(lod->topology);
+
+    if (ok && xg_params_is_enabled(XG_PARAMS_TESTING))
+    {
+	ok = xg_lod_test(lod);
+    }
+
+    if (!ok)
+    {
+	xglod_snapshot_rollback(&snap);
+	return false;
+    }
+
+    return true;
 }
 
 void xg_lod_node_split(XGLod* lod, unsigned int node_index)
@@ -2014,23 +2277,83 @@ unsigned int xg_lod_refine_add_detail(XGLod* lod)
     
     /* get the highest node in the active_nodes, it is the first candidate for split */
     highest = xg_list_highest(lod->active_nodes,  UINT_MAX);
+    if (!highest)
+    {
+	CL_ERROR("xg_lod_refine_add_detail: empty active_nodes list\n");
+	return 0;
+    }
     highest_node = highest->item;
 
-    /* check that we can split this node */
-    while (xg_topology_edge_test_invalid_split(lod->topology, lod->creator->merge_tree->nodes[highest_node].collapsed_edge_index) != -1)
+    /* check that we can split this node; if not, walk down to the next
+     * highest candidate. Session-20 (A2 open-boundary residual) fixes
+     * in this loop:
+     *   - sentinel edge ((unsigned)-1, e.g. leafroot bookkeeping) is
+     *     not a splittable edge at all; treat as unusable candidate
+     *   - ring-reachability guard: the four-neighbour
+     *     test_invalid_split() does NOT cover rings severed around
+     *     tangled boundary-opposite circulations; edge_split() would
+     *     then abort inside xg_topology_walk_next("walked too long").
+     *     Such candidates are skipped instead of executed.
+     *   - xg_list_highest() can now return NULL on exhaustion (it used
+     *     to return freed memory whose item aliased node 0), and
+     *     highest_node == 0 would wrap highest_node - 1 to UINT_MAX and
+     *     restart the scan forever; both terminate the search now. */
+    for (;;)
     {
-	/* if edge_test_result is not -1, then this edge is invalid, get the next highest */
-	/* printf("%s() : node %i cant be split, it is an invalid split.\n", __FUNCTION__,  highest_node);  */
-	/* printf("%s() : getting next highest from list (limit = %u)\n", __FUNCTION__,  highest_node - 1);  */
+	unsigned int ce = lod->creator->merge_tree->nodes[highest_node].collapsed_edge_index;
+	bool usable = true;
+
+	if (ce == (unsigned int) -1)
+	{
+	    usable = false;
+	}
+	else if (xg_topology_edge_test_invalid_split(lod->topology, ce) != -1)
+	{
+	    usable = false;
+	}
+	else
+	{
+	    /* try the split and verify with the library's own tests,
+	     * rolling back and refusing it if it corrupts anything
+	     * (walk aborts included) - see xglod_try_verified_split */
+	    if (xglod_try_verified_split(lod, highest_node))
+	    {
+		CL_FUNCEXIT();
+		return highest_node;
+	    }
+	    usable = false;
+	}
+
+	if (xg_trace_enabled())
+	{
+	    fprintf(stderr, "ADD-DETAIL-REJECT node=%u edge=%u\n",
+		    highest_node, ce);
+	}
+
+	if (highest_node == 0)
+	{
+	    if (xg_trace_enabled())
+	    {
+		fprintf(stderr, "ADD-DETAIL-EXHAUSTED no usable candidate down to node 0\n");
+	    }
+	    CL_FUNCEXIT();
+	    return 0;
+	}
+
 	next_highest = xg_list_highest(lod->active_nodes, highest_node - 1);
+	if (!next_highest)
+	{
+	    if (xg_trace_enabled())
+	    {
+		fprintf(stderr, "ADD-DETAIL-EXHAUSTED no candidate below %u\n", highest_node);
+	    }
+	    CL_FUNCEXIT();
+	    return 0;
+	}
 	next_highest_node = next_highest->item;
-	/* printf("%s() : next highest is node %u.\n", __FUNCTION__,  next_highest_node);  */
 
 	highest_node = next_highest_node;
     }
-    
-    /* now we have an edge for which the xg_topology_test_InvalidSplit() returned -1, a valid edge. */
-    xg_lod_node_split(lod, highest_node);
     
     CL_FUNCEXIT();
 

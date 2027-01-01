@@ -394,6 +394,17 @@ XGLod* xg_model_get_LOD( XGModel* model, unsigned int level )
     }
 
     /* determine whether we are closer to the minimum or maximum level */
+    /* BOTTOM-UP BRANCH STATUS (A2, session 20): the bottom-up machinery
+     * (xg_lod_refine_add_detail) is now crash-safe on all probe models -
+     * every split goes through a snapshot/rollback verified-split gate
+     * (see xglod.c), and open-boundary candidates that cannot split
+     * cleanly are refused instead of corrupting the topology.
+     * This branch stays disabled because its loop body still contains
+     * the hardcoded xg_lod_remove_item(lod, 3000) hack and because the
+     * open-boundary (rle) tree refuses ALL of its root splits under the
+     * verification gate, so bottom-up would add no detail there anyway.
+     * Enabling it properly means fixing the 3000 hack and giving the
+     * boundary-region merge-tree builder splits worth performing. */
 #if 0
     if ( level - min_level > max_level - level )
 #endif

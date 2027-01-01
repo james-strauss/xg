@@ -278,7 +278,7 @@ static void collapse_edge_topology(XGTopology* topology, const XGNode* node)
 /*!
   
 */
-static void split_edge_topology(XGTopology* topology, const XGNode* node)
+static bool split_edge_topology(XGTopology* topology, const XGNode* node)
 {
     XGHalfEdge* half_edges;           /* faster pointers for topology */
     unsigned int ce_index;            /* index of the collapsed edge */
@@ -299,6 +299,26 @@ static void split_edge_topology(XGTopology* topology, const XGNode* node)
     
     new_end = node->collapsed_vertex_index;
     old_end = node->vertex_index;
+
+    /* LINK INTACTNESS GUARD (A2 open-boundary residual, session 20):
+     * near pinched boundary vertices the circulation can hold indices
+     * >= num_half_edges; every chained store below would then scatter
+     * wild writes across the heap (observed: the XGLod active_nodes
+     * list header was overwritten through one of these chains).
+     * Refuse the whole split, touching nothing; the verified-split
+     * caller detects the refusal (edge still collapsed), rolls back
+     * its bookkeeping snapshot and moves on to the next candidate. */
+    if (ce_index >= topology->num_half_edges ||
+	ceo_index >= topology->num_half_edges ||
+	half_edges[ce_index].prev >= topology->num_half_edges ||
+	half_edges[ce_index].next >= topology->num_half_edges ||
+	half_edges[ceo_index].prev >= topology->num_half_edges ||
+	half_edges[ceo_index].next >= topology->num_half_edges)
+    {
+	CL_ERROR("split_edge_topology: out-of-range local links at edge %u, split refused\n",
+		 ce_index);
+	return false;
+    }
 
     /* 5 */
 
@@ -331,13 +351,27 @@ static void split_edge_topology(XGTopology* topology, const XGNode* node)
     if (half_edges[ce_index].boundary)
     {
 	/* ce.n.p.n = ce */
-	half_edges[half_edges[half_edges[ce_index].next].prev].next = ce_index;
+	unsigned int t = half_edges[half_edges[ce_index].next].prev;
+	if (t >= topology->num_half_edges)
+	{
+	    CL_ERROR("split_edge_topology: out-of-range ce.n.p at edge %u, split refused\n",
+		     ce_index);
+	    return false;
+	}
+	half_edges[t].next = ce_index;
     }
 
     if (half_edges[ceo_index].boundary)
     {
 	/* ceo.n.p.n = ceo */
-	half_edges[half_edges[half_edges[ceo_index].next].prev].next = ceo_index;
+	unsigned int t = half_edges[half_edges[ceo_index].next].prev;
+	if (t >= topology->num_half_edges)
+	{
+	    CL_ERROR("split_edge_topology: out-of-range ceo.n.p at edge %u, split refused\n",
+		     ceo_index);
+	    return false;
+	}
+	half_edges[t].next = ceo_index;
     }
     
     /* 3 */
@@ -536,6 +570,7 @@ static void split_edge_topology(XGTopology* topology, const XGNode* node)
     }
 #endif
 
+    return true;
 }
 
 /*!
@@ -684,12 +719,16 @@ void xg_topology_edge_collapse(XGTopology* topology, const XGNode* node)
 
   \param child_node1 The second of the new child nodes.
 */
-void xg_topology_edge_split(XGTopology* topology, const XGNode* node, const XGNode* child_node0, const XGNode* child_node1)
+bool xg_topology_edge_split(XGTopology* topology, const XGNode* node, const XGNode* child_node0, const XGNode* child_node1)
 {
     /* check that the edge is not already split */
     assert(topology->half_edges[node->collapsed_edge_index].collapsed);
 
-    split_edge_topology(topology, node);
+    if (!split_edge_topology(topology, node))
+    {
+	return false;
+    }
     split_edge_mesh(topology, node, child_node0, child_node1);
+    return true;
 }
 

@@ -126,7 +126,7 @@ bool xg_topology_build(XGModel* xgmodel, const CLmodel* clmodel)
     if(!xg_list_test(xgmodel->fine_topology->unused_vertices))
     {
 	CL_ERROR("list test failed\n");
-	exit(1);
+	return false;   /* Batch 5: report, do not abort the host */
     }
     
     /* init boundary_edges list for use in switch below */
@@ -224,7 +224,7 @@ bool xg_topology_build(XGModel* xgmodel, const CLmodel* clmodel)
     if (build_fail)
     {
 	CL_ERROR("Topology Build failed\n");
-	exit(1);
+	return false;   /* Batch 5: report, do not abort the host */
     }
     
     /*

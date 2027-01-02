@@ -182,8 +182,15 @@ from the Clean3D sessions) — all three windows must render identically.
   `xg_half_edge_equal`) fixed; C8 sign claim retracted, 40-line facing
   duplication merged into `primitive_facing()`; dead
   `xg_topology_write_region_dot_file` declaration removed.
-* **Batch 5**: `exit(1)` → error-return conversion (biggest diff, do
-  after small batches).
+* **Batch 5**: DONE session 21 — every live library `exit(1)` converted
+  to a reported error return (bool node_split/node_collapse API change;
+  NULL walks/accessors with guarded callers; TECC answers instead of
+  dying; A2/A6 signatures are now return values). Exceptions documented
+  in XG-REVIEW D1 (stack.c internals, CLI usage). Batch-2 setjmp/exit
+  interpose kept as backstop. Verified: 4/4 split probes, 2/2 slod
+  probes + leak pass, silhouette oracle 0 mismatches, B4 PASS, 37/37
+  demos, 60 s live `b` orbits on wrinklehi AND rle with zero errors,
+  ASAN clean.
 
 ## 4. Rollback & risk
 

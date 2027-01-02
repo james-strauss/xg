@@ -40,8 +40,9 @@ void xg_list_delete(XGList* list)
 
     if (!xg_list_test(list))
     {
-	CL_ERROR("list failed test\n");
-	exit(1);
+	/* Batch 5 (session 21): a failed integrity test used to kill the
+	 * host app. Deletion is best-effort cleanup from here on. */
+	CL_ERROR("list failed test - best-effort delete\n");
     }
     
     current = list->first;
@@ -194,7 +195,7 @@ void xg_list_read(XGList* dest, FILE* file)
     if (length > 10000)
     {
 	printf("%s() : ERROR : list too long to read (length = %u)\n", __FUNCTION__, length);
-	exit(1);
+	return;   /* Batch 5: refuse the corrupt payload, keep the host alive */
     }
     /* end debug */
 
@@ -327,7 +328,7 @@ XGListLink* xg_list_add_item_start(XGList* list, unsigned int item)
     if (list == NULL)
     {
 	CL_ERROR("adding item to null list\n");
-	exit(1);
+	return NULL;   /* Batch 5: caller bug - report, return NULL, do not abort */
     }
 
     if (xg_list_is_empty(list)) /* list is empty */
@@ -364,7 +365,7 @@ XGListLink* xg_list_add_item_end(XGList* list, unsigned int item)
     if (list == NULL)
     {
 	CL_ERROR("adding item to null list\n");
-	exit(1);
+	return NULL;   /* Batch 5: caller bug - report, return NULL, do not abort */
     }    
 
     if (xg_list_is_empty(list))
@@ -394,7 +395,7 @@ XGListLink* xg_list_add_item_before(XGList* list, XGListLink* link, unsigned int
     if (xg_list_is_empty(list))
     {
 	CL_ERROR("link cannot be part of list since list is empty\n");
-	exit(1);
+	return NULL;   /* Batch 5 */
     }
 
     if (link == list->first)
@@ -678,7 +679,7 @@ bool xg_list_is_empty(const XGList* list)
     else
     {
 	CL_ERROR("checked emptyness of a null list\n");
-	exit(1);
+	return true;   /* Batch 5: NULL reads as empty (safest fixed point) */
     }
 }
 

@@ -351,7 +351,7 @@ bool xg_lod_print_node_states_summary(const XGLod* lod)
 	    CL_ERROR("unrecognised node state (%u, %s)\n",
 		     lod->node_states[i],
 		     xg_define_translate(lod->node_states[i]));
-	    exit(1);
+	    return false;   /* Batch 5: unprintable value is a report failure, not a host kill */
 	}
     }
     
@@ -409,7 +409,7 @@ bool xg_lod_print_node_ops_summary(const XGLod* lod)
 	    CL_ERROR("unrecognised node op (%u, %s)\n",
 		     lod->node_ops[i],
 		     xg_define_translate(lod->node_ops[i]));
-	    exit(1);
+	    return false;   /* Batch 5: unprintable value is a report failure, not a host kill */
 	}
     }
     
@@ -464,7 +464,7 @@ bool xg_lod_print_node_visibilities_summary(const XGLod* lod)
 	    CL_ERROR("unrecognised node visibility (%u, %s)\n",
 		     lod->node_visibilities[i],
 		     xg_define_translate(lod->node_visibilities[i]));
-	    exit(1);
+	    return false;   /* Batch 5: unprintable value is a report failure, not a host kill */
 	}
     }
     
@@ -853,7 +853,7 @@ static unsigned int op_table(unsigned int visibility, unsigned int op, XGInstrum
     default:
 	{
 	    CL_ERROR("Unknown visibility type : %s\n", xg_define_translate(visibility));
-	    exit(1);
+	    return XG_OP_UNKNOWN;   /* Batch 5: no operation for an unknown test */
 	}
     }
 
@@ -1112,7 +1112,7 @@ void exit(int status)
 	if (real_exit && (void*) real_exit != (void*) exit)
 	{
 	    real_exit(status);
-	    return;
+	    /* unreachable; fall through to _exit if it somehow returns */
 	}
     }
     _exit(status);
@@ -1135,7 +1135,13 @@ static bool xglod_try_verified_split(XGLod* lod, unsigned int node_index)
 	return false;
     }
 
-    xg_lod_node_split(lod, node_index);
+    /* Batch 5: node_split now reports post-check failure via false as
+     * well as the classic still-collapsed refusal below */
+    if (!xg_lod_node_split(lod, node_index))
+    {
+	xglod_snapshot_rollback(&snap);
+	return false;
+    }
 
     /* refusal detection: a split refused (or bailed-out mid-way) by the
      * link-intactness guards in split_edge_topology() leaves the edge
@@ -1162,7 +1168,11 @@ static bool xglod_try_verified_split(XGLod* lod, unsigned int node_index)
     return true;
 }
 
-void xg_lod_node_split(XGLod* lod, unsigned int node_index)
+/* Batch 5 (session 21): void + exit(1) -> bool; the in-function
+ * topology post-check now returns false and the verified-split gate
+ * (xglod_try_verified_split) and split_nodes_list roll back / stop.
+ * The exit()-interception safety net remains as a backstop. */
+bool xg_lod_node_split(XGLod* lod, unsigned int node_index)
 {
     XGNode*      nodes;        /* temp pointer to nodes array to save pointer dereferencing */
     unsigned int child0_index;
@@ -1222,7 +1232,17 @@ void xg_lod_node_split(XGLod* lod, unsigned int node_index)
     /* update topology */
     if (lod->update_topology)
     {
-	xg_topology_edge_split(lod->topology, &nodes[node_index], &nodes[child0_index], &nodes[child1_index]);
+	/* Batch 5: edge_split now reports refusal/failure (bool). On
+	 * false the topology is either untouched (link-intactness guard)
+	 * or half-changed (mid-way walk bail); in both cases we skip ALL
+	 * LOD bookkeeping and return false - the verified-split snapshot
+	 * is what repairs the half-change (pre-batch this whole family
+	 * of paths exit(1)'d the host). */
+	if (!xg_topology_edge_split(lod->topology, &nodes[node_index], &nodes[child0_index], &nodes[child1_index]))
+	{
+	    CL_ERROR("xg_lod_node_split(%u): xg_topology_edge_split reported failure\n", node_index);
+	    return false;
+	}
     
 	/* set the polygons that this node collapsed to active, if not already */
 	/* SENTINEL GUARD (session 20, ASAN-proven): boundary-edge
@@ -1257,9 +1277,11 @@ void xg_lod_node_split(XGLod* lod, unsigned int node_index)
 	if (!xg_topology_test(lod->topology))
 	{
 	    CL_ERROR("spliting introduced errors into the XGLod->topology \n");
-	    exit(1);
+	    return false;
 	}
     }
+
+    return true;
 }
 
 /*!
@@ -1300,7 +1322,8 @@ void xg_lod_node_set_node_op_collapsed(const XGLod* lod, unsigned int node_index
   \warning xg_lod_test_valid_collapse() should be called before this
   function. It is not called here.
 */
-void xg_lod_node_collapse(XGLod* lod, unsigned int node_index, XGListLink** protected_iterator)
+/* Batch 5: bool result, see xg_lod_node_split comment */
+bool xg_lod_node_collapse(XGLod* lod, unsigned int node_index, XGListLink** protected_iterator)
 {
     XGNode*      nodes;               /* temp pointer to nodes array */
     unsigned int parent_index;        /* index of the parent node of this node */
@@ -1329,7 +1352,7 @@ void xg_lod_node_collapse(XGLod* lod, unsigned int node_index, XGListLink** prot
     if (xg_node_is_root(&nodes[node_index]))
     {
 	CL_ERROR("node %u is a root\n", node_index);
-	return;
+	return false;   /* Batch 5: refusal */
     }
     
     /* iterate over the children list */
@@ -1406,15 +1429,17 @@ void xg_lod_node_collapse(XGLod* lod, unsigned int node_index, XGListLink** prot
 	if (!xg_lod_test(lod))
 	{
 	    CL_ERROR("collapsing introduced errors into the XGLod\n");
-	    exit(1);
+	    return false;
 	}
 	
 	if (!xg_topology_test(lod->topology))
 	{
 	    CL_ERROR("collapsing introduced errors into the XGLod->topology\n");
-	    exit(1);
+	    return false;
 	}
     }
+
+    return true;
 }
 
 /*!
@@ -1454,7 +1479,9 @@ static unsigned int split_nodes_list(XGLod* lod, XGList* split_nodes, XGInstrume
 	{
 	    CL_ERROR("length of list split_nodes exceeded maximum (%u)\n",
 		     XG_MAX_LIST_LENGTH);
-	    exit(1);
+	    /* Batch 5: stop processing this split list (the caller's
+	     * next refine pass re-derives it); return actions done. */
+	    break;
 	}
 	
 
@@ -1474,7 +1501,9 @@ static unsigned int split_nodes_list(XGLod* lod, XGList* split_nodes, XGInstrume
 	    CL_ERROR("splitting non-existant node (%u), merge_tree->num_nodes = %u",
 		     split_node_index,
 		     lod->creator->merge_tree->num_nodes);
-	    exit(1);
+	    /* Batch 5: skip this list entry, keep walking */
+	    iterator = iterator->next;
+	    continue;
 	}
 	
 	/* 
@@ -1488,7 +1517,12 @@ static unsigned int split_nodes_list(XGLod* lod, XGList* split_nodes, XGInstrume
 	{
 	    XG_DEBUGPRINT("node is root, split(%u)\n",
 			  split_node_index);
-	    xg_lod_node_split(lod, split_node_index);
+	    if (!xg_lod_node_split(lod, split_node_index))
+	    {
+		/* Batch 5: refusal means the post-split topology test
+		 * failed; stop this list (outer refine/gate decides) */
+		break;
+	    }
 	    xg_instrumentation_increment_split(ins);
 	    num_actions++;
 
@@ -1745,7 +1779,8 @@ static unsigned int collapse_nodes_list(XGLod* lod, XGList* collapse_nodes, XGIn
 	    CL_ERROR("collapsing non-existant node (%u), merge_tree->num_nodes = %u",
 		     collapse_node_index,
 		     lod->creator->merge_tree->num_nodes);
-	    exit(1);
+	    /* Batch 5: skip this list entry (for-loop advances iterator) */
+	    continue;
 	}
 	
 	/*
@@ -2224,7 +2259,8 @@ unsigned int xg_lod_refine(XGLod* lod, const XGView* view, XGInstrumentation* in
 	    default:
 		{
 		    CL_ERROR("Unknown result from op_table()\n");
-		    exit(1);
+		    /* Batch 5: leave this node for a later pass */
+		    continue;
 		}
 	    } /* end switch */
 
@@ -2234,8 +2270,10 @@ unsigned int xg_lod_refine(XGLod* lod, const XGView* view, XGInstrumentation* in
 
 		if(!xg_lod_test(lod))
 		{
-		    CL_ERROR("lod test failed\n");
-		    exit(1);
+		    /* Batch 5: end this pass; the outer while() and the
+		     * caller's instrumentation decide whether to retry */
+		    CL_ERROR("lod test failed - aborting this refine pass\n");
+		    break;
 		}
 	    }
 	    
@@ -3362,7 +3400,7 @@ bool xg_lod_node_is_split(const XGLod* lod, unsigned int node_index)
     default:
 	{
 	    CL_ERROR("lod->node_states[%u] is not a recognised value\n", node_index);
-	    exit(1);   
+	    return false;   /* Batch 5 */
 	}
     }
 }
@@ -3394,7 +3432,7 @@ bool xg_lod_node_is_collapsed(const XGLod* lod, unsigned int node_index)
     default:
 	{
 	    CL_ERROR("lod->node_states[%u] is not a recognised value\n", node_index);
-	    exit(1);   
+	    return false;   /* Batch 5 */
 	}
     }
 }
@@ -3430,7 +3468,7 @@ bool xg_lod_node_is_visible(const XGLod* lod, unsigned int node_index)
     case XG_VIS_UNKNOWN:
 	{
 	    CL_ERROR("lod->node_visibilities[%u] is XG_VIS_UNKNOWN\n", node_index);
-	    exit(1);
+	    return false;   /* Batch 5: untested visibility is not 'visible' */
 	}
 	
     case XG_VIS_INVISIBLE_OUTSIDE_VIEW_VOLUME:
@@ -3450,7 +3488,7 @@ bool xg_lod_node_is_visible(const XGLod* lod, unsigned int node_index)
     default:
 	{
 	    CL_ERROR("lod->node_visibilities[%u] is not a recognised value\n", node_index);
-	    exit(1);
+	    return false;   /* Batch 5 */
 	}
     }
 }

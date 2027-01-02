@@ -593,8 +593,8 @@ unsigned int         xg_lod_get_num_stable_nodes(const XGLod* lod);
 void                 xg_lod_refine_highest_LOD(XGLod* lod);
 void                 xg_lod_refine_highest_LOD_fast(XGLod* lod);
 
-void                 xg_lod_node_split(XGLod* lod, unsigned int node_index);
-void                 xg_lod_node_collapse(XGLod* lod, unsigned int node_index, XGListLink** protected_iterator);
+bool                 xg_lod_node_split(XGLod* lod, unsigned int node_index);
+bool                 xg_lod_node_collapse(XGLod* lod, unsigned int node_index, XGListLink** protected_iterator);
 
 bool                 xg_lod_test(const XGLod* lod);
 bool                 xg_lod_test_node_visibilities(XGLod* lod, const XGView* view, XGInstrumentation* ins);

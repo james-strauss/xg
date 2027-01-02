@@ -568,7 +568,7 @@ static float (*pick_metric(unsigned int cost_metric_type))(const XGTopology* top
 
     default:
 	CL_ERROR("Unknown cost metric type\n");
-	exit(1);
+	return NULL;   /* Batch 5: report, do not abort the host */
 	break;
     }
 }
@@ -600,6 +600,13 @@ void xg_topology_cost_edges(XGTopology* topology, const XGMergeTree* mt, unsigne
 
     /* pick metric */
     cost_edge = pick_metric(cost_metric_type);
+    if (!cost_edge)
+    {
+	/* Batch 5: unknown metric type now yields NULL (used to exit);
+	 * refuse the costing pass loudly */
+	CL_ERROR("unknown cost metric type %u - costing skipped\n", cost_metric_type);
+	return;
+    }
 
     /*
       calculate the cost of every uncollapsed edge in the topology
@@ -661,6 +668,13 @@ void xg_topology_cost_edges_list(XGTopology* topology, const XGMergeTree* mt, un
 
     /* pick metric */
     cost_edge = pick_metric(cost_metric_type);
+    if (!cost_edge)
+    {
+	/* Batch 5: unknown metric type now yields NULL (used to exit);
+	 * refuse the costing pass loudly */
+	CL_ERROR("unknown cost metric type %u - costing skipped\n", cost_metric_type);
+	return;
+    }
     
     for (iterator = list->first ; iterator ; iterator=iterator->next)
     {
@@ -725,6 +739,13 @@ void xg_topology_cost_edges_list_debug(XGTopology* topology, const XGMergeTree* 
 
     /* pick metric */
     cost_edge = pick_metric(cost_metric_type);
+    if (!cost_edge)
+    {
+	/* Batch 5: unknown metric type now yields NULL (used to exit);
+	 * refuse the costing pass loudly */
+	CL_ERROR("unknown cost metric type %u - costing skipped\n", cost_metric_type);
+	return;
+    }
 
     for ( i = 0 ; i < topology->num_half_edges ; i++)
     {
@@ -746,7 +767,7 @@ void xg_topology_cost_edges_list_debug(XGTopology* topology, const XGMergeTree* 
 		    //xg_half_edge_print(&topology->half_edges[i]);
 		    //xg_half_edge_print(&topology->half_edges[topology->half_edges[i].opposite]);
 		    //printf("\n");
-		    exit(1);
+		    return;   /* Batch 5: report, do not abort the host */
 		}
 #endif
 	
@@ -801,6 +822,13 @@ void xg_topology_cost_edges_stats(const XGTopology* topology, const XGMergeTree*
 
     /* pick metric */
     cost_edge = pick_metric(cost_metric_type);
+    if (!cost_edge)
+    {
+	/* Batch 5: unknown metric type now yields NULL (used to exit);
+	 * refuse the costing pass loudly */
+	CL_ERROR("unknown cost metric type %u - costing skipped\n", cost_metric_type);
+	return;
+    }
 
     /*
       calculate the cost of every uncollapsed edge in the topology
@@ -846,7 +874,7 @@ void xg_topology_cost_edges_stats(const XGTopology* topology, const XGMergeTree*
 		
 		if (!flt_equals(topology->half_edges[i].cost, XG_MAX_EDGE_COST))
 		{
-		    exit(1);
+		    return;   /* Batch 5: report, do not abort the host */
 		}
 	    }
 	}

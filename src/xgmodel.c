@@ -112,14 +112,14 @@ bool xg_model_build(XGModel* xgmodel, CLmodel* clmodel, unsigned int cost_metric
     if (!xg_topology_test(xgmodel->fine_topology))
     {
 	CL_ERROR("build produced an incorrect initial fine_topology\n");
-	exit(1);
+	return false;   /* Batch 5: build failed - report via bool, do not abort */
     }
 
     /* test coarse_topology */
     if (!xg_topology_test(xgmodel->coarse_topology))
     {
 	CL_ERROR("build produced an incorrect initial coarse_topology\n");
-	exit(1);
+	return false;   /* Batch 5: build failed - report via bool, do not abort */
     }
     
     /* build merge-tree */
@@ -129,7 +129,7 @@ bool xg_model_build(XGModel* xgmodel, CLmodel* clmodel, unsigned int cost_metric
     if (!xg_merge_tree_test(xgmodel->merge_tree))
     {
 	CL_ERROR("build produced an incorrect merge_tree\n");
-	exit(1);
+	return false;   /* Batch 5: build failed - report via bool, do not abort */
     }
     
     CL_FUNCEXIT();
@@ -148,14 +148,14 @@ bool xg_model_build_single_pass(XGModel* xgmodel, CLmodel* clmodel, unsigned int
     if (!xg_topology_test(xgmodel->fine_topology))
     {
 	CL_ERROR("build produced an incorrect initial fine_topology\n");
-	exit(1);
+	return false;   /* Batch 5: build failed - report via bool, do not abort */
     }
 
     /* test coarse_topology */
     if (!xg_topology_test(xgmodel->coarse_topology))
     {
 	CL_ERROR("build produced an incorrect initial coarse_topology\n");
-	exit(1);
+	return false;   /* Batch 5: build failed - report via bool, do not abort */
     }
     
     /* build merge-tree */
@@ -165,7 +165,7 @@ bool xg_model_build_single_pass(XGModel* xgmodel, CLmodel* clmodel, unsigned int
     if (!xg_merge_tree_test(xgmodel->merge_tree))
     {
 	CL_ERROR("build produced an incorrect merge_tree\n");
-	exit(1);
+	return false;   /* Batch 5: build failed - report via bool, do not abort */
     }
     
     CL_FUNCEXIT();

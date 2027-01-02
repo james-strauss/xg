@@ -409,6 +409,23 @@ yields NULL-store segfaults instead of diagnostics.
 1. **`exit(1)` as error handling in ~60 places** inside the library (list ops, LOD ops,
    topology, silhouette) — a rendering library that kills the host application. All
    A1/A2 aborts come from this pattern.
+   **CONVERTED (Batch 5, session 21).** Every live `exit(1)` in the library now
+   returns a value instead: void helpers `return;` on their reported errors;
+   accessors/walks/regions `return NULL` (all callers guarded); `xg_lod_node_split`
+   and `xg_lod_node_collapse` became **bool** (public API change, xg.h updated) and
+   their refusal/failure is propagated by `split_nodes_list` (stop) and
+   `xglod_try_verified_split` (snapshot rollback); `xg_topology_edge_test_TECC`
+   returns TRUE on the A6 "cant remove vertex" finding (it is a TECC *answer*,
+   never a reason to die); `xg_topology_edge_test_invalid_split` returns the edge
+   itself for "Cannot split edge N" (the A2 signature's last exit is gone);
+   `xg_view` unset-function placeholders return/UNKNOWN; walk/length guards return
+   NULL/-1; `pick_metric` NULL is guarded at all 4 costing sites; builder region
+   NULL falls back to empty/zero. TESTING-only diagnostics print without exiting.
+   **Documented exceptions (deliberate):** `stack.c` internal stack underflow/capacity
+   aborts (10; internal invariant keeper, returns would just move the corruption),
+   and `xg_params_handler` CLI usage errors (2; app-startup argv handling, standard
+   practice). The Batch-2 `setjmp`+exit-interposition guard in xglod.c remains as a
+   backstop for any exit path missed; probes confirm no live path reaches it.
 2. **Unchecked `CL_MALLOC`** in roughly half of allocation sites (`xgsilhouette.c` mixes
    checked and unchecked within one function).
 3. **`stack.c`: `StackPush` has no capacity check outside `DEBUG`** — any invariant slip

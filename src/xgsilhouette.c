@@ -48,14 +48,14 @@ unsigned int xg_topology_silhouette_edges(XGTopology* topology,
     if (!topology || !viewpoint || !silhouette)
     {
         CL_ERROR("received null argument\n");
-        exit(1);
+        return 0;   /* Batch 5: report, do not abort the host */
     }
 
     primset = topology->mesh->primitivesets[0];
     if (!primset)
     {
         CL_ERROR("topology mesh has no primitive set 0\n");
-        exit(1);
+        return 0;   /* Batch 5: report, do not abort the host */
     }
 
     /* the demo version indexed raw triangles of primitiveset 0 */
@@ -66,7 +66,7 @@ unsigned int xg_topology_silhouette_edges(XGTopology* topology,
     if (!triangle_normals || !triangle_centroids)
     {
         CL_ERROR("couldn't allocate triangle scratch arrays\n");
-        exit(1);
+        return 0;   /* Batch 5: report, do not abort the host */
     }
 
     for (t = 0 ; t < num_triangles ; t++)
@@ -158,7 +158,7 @@ XGSilhouette* xg_silhouette_new()
     if (!sil)
     {
         CL_ERROR("couldn't allocate memory for new XGSilhouette struct\n");
-        exit(1);
+        return NULL;   /* Batch 5: report, do not abort the host */
     }
     
     CL_FUNCEXIT();
@@ -179,7 +179,7 @@ XGSilhouette* xg_silhouette_default(XGSilhouette *sil)
     if (!sil)
     {
         CL_ERROR("received null XGSilhouette arugment\n");
-        exit(1);
+        return NULL;   /* Batch 5: report, do not abort the host */
     }
     
     /* set attributes of the silhouette to defaults */
@@ -377,7 +377,7 @@ static void build_adjacency_info(XGSilhouette *sil)
     if (!sil)
     {
         CL_ERROR("received null XGSilhouette argument\n");
-        exit(1);
+        return;   /* Batch 5: report, do not abort the host */
     }
 
     /* check if the vertex_adjacent_half_edges array already exists... */
@@ -393,7 +393,7 @@ static void build_adjacency_info(XGSilhouette *sil)
     if (!sil->vertex_adjacent_half_edges)
     {
 	CL_ERROR("couldn't allocate memory for vertex edges array\n");
-        exit(1);
+        return;   /* Batch 5: report, do not abort the host */
     }
 
     /* QUIRK FIX A1 (doc/XG-REVIEW.md): this loop always promised to
@@ -420,7 +420,7 @@ static void build_adjacency_info(XGSilhouette *sil)
     if (!sil->half_edge_adjacent_vertices)
     {
         CL_ERROR("couldn't allocate memory for half edge adjacency array\n");
-        exit(1);
+        return;   /* Batch 5: report, do not abort the host */
     }
     
     /* create a new XGlist at each array element (QUIRK FIX A1) */
@@ -445,7 +445,7 @@ static void build_adjacency_info(XGSilhouette *sil)
     if (!sil->half_edge_adjacent_primitives)
     {
         CL_ERROR("couldn't allocate memory for half edge adjacent primitives array\n");
-        exit(1);
+        return;   /* Batch 5: report, do not abort the host */
     }
     
     /* create a new list at each array element (QUIRK FIX A1;
@@ -473,7 +473,7 @@ static void build_adjacency_info(XGSilhouette *sil)
     if (!half_edge_visited)
     {
         CL_ERROR("couldn't allocate memory for half edge visited array\n");
-        exit(1);
+        return;   /* Batch 5: report, do not abort the host */
     }
     
     /* set all half edges to unvisited */
@@ -590,7 +590,7 @@ static void build_primitive_info(XGSilhouette* sil)
     if (!sil)
     {
         printf("%s: received null XGSilhouette argument!\n", __FUNCTION__);
-        exit(1);
+        return;   /* Batch 5: report, do not abort the host */
     }
 
     /* get a pointer to the primitive set */
@@ -598,14 +598,14 @@ static void build_primitive_info(XGSilhouette* sil)
     if (!primset)
     {
         printf("%s: primitive set in fine topology's mesh is null.\n", __FUNCTION__);
-        exit(1);
+        return;   /* Batch 5: report, do not abort the host */
     }
         
     /* check that primitives are triangles */
     if (primset->mode != GL_TRIANGLES)
     {
         printf("%s: the primitives in the primitive set must be of type GL_TRIANGLES.\n", __FUNCTION__);
-        exit(1);
+        return;   /* Batch 5: report, do not abort the host */
     }
     
     /* get pointer to topology */
@@ -619,7 +619,7 @@ static void build_primitive_info(XGSilhouette* sil)
     if (!sil->primitive_facings)
     {
         printf("%s: couldn't allocate array to store primitive facings.\n", __FUNCTION__);
-        exit(1);
+        return;   /* Batch 5: report, do not abort the host */
     }
     
     /* set the elements to unknown facingness */
@@ -637,12 +637,12 @@ static void build_primitive_info(XGSilhouette* sil)
     if (!sil->primitive_normals)
     {
         CL_ERROR("couldnt allocate array to store primitive normals\n");
-        exit(1);
+        return;   /* Batch 5: report, do not abort the host */
     }
     if (!sil->primitive_centroids)
     {
 	CL_ERROR("couldnt allocate array to store primitive centroids\n");
-        exit(1);
+        return;   /* Batch 5: report, do not abort the host */
     }
     
     /* create the two edge vectors for the current primitive.
@@ -724,7 +724,7 @@ XGSilhouette* xg_silhouette_build(XGModel* xgmodel)
     if (!xgmodel)
     {
 	CL_ERROR("argument received is null\n");
-        exit(1);
+        return NULL;   /* Batch 5: report, do not abort the host */
     }
     
     /* malloc a new silhouette struct instance */
@@ -795,14 +795,14 @@ static unsigned int node_visibility(XGNode* node, CLUcone* view_cone)
     if (!node)
     {
         CL_ERROR("received null node argument\n");
-        exit(1);
+        return XG_VIS_UNKNOWN;   /* Batch 5: report, do not abort the host */
     }
 
     /* check node argument */
     if (!view_cone)
     {
         CL_ERROR("received null view cone\n");
-        exit(1);
+        return XG_VIS_UNKNOWN;   /* Batch 5: report, do not abort the host */
     }
     
     /* compute the view vector */
@@ -878,7 +878,7 @@ static void update_visible_nodes(XGSilhouette *sil)
     if (!sil)
     {
         CL_ERROR("recieved null XGSilhouette argument.\n");
-        exit(1);
+        return;   /* Batch 5: report, do not abort the host */
     }
 
     /* mark all nodes as having unknown visibility */
@@ -898,7 +898,7 @@ static void update_visible_nodes(XGSilhouette *sil)
     if (!stack)
     {
         CL_ERROR("stack has not been initialised!\n");
-        exit(1);
+        return;   /* Batch 5: report, do not abort the host */
     }
 
     /* create node_visited array and check that the malloc was successful */
@@ -906,7 +906,7 @@ static void update_visible_nodes(XGSilhouette *sil)
     if (!nodes_visited)
     {
         CL_ERROR("couldn't malloc the nodes visited array\n");
-        exit(1);
+        return;   /* Batch 5: report, do not abort the host */
     }
     
     /* set all nodes to unvisited */
@@ -1324,14 +1324,14 @@ void xg_silhouette_get_mesh(XGSilhouette* sil, CLmesh* mesh)
     if (!sil)
     {
         CL_ERROR("received null XGSilhouette argument\n");
-        exit(1);
+        return;   /* Batch 5: report, do not abort the host */
     }
 
     /* check mesh argument */
     if (!mesh)
     {
         CL_ERROR("received null CLmesh argument\n");
-        exit(1);
+        return;   /* Batch 5: report, do not abort the host */
     }
 
     /* set the mesh's vertices pointer to point to the models verts */
@@ -1350,7 +1350,7 @@ void xg_silhouette_get_mesh(XGSilhouette* sil, CLmesh* mesh)
         if (!mesh->primitivesets)
         {
             CL_ERROR("couldn't allocate memory for mesh's array of primitive sets\n");
-            exit(1);
+            return;   /* Batch 5: report, do not abort the host */
         }
 	
         /* set the 1st element of the array to NULL */
@@ -1380,7 +1380,7 @@ void xg_silhouette_get_mesh(XGSilhouette* sil, CLmesh* mesh)
     if (!mesh->primitivesets[0]->indices)
     {
 	CL_ERROR("couldn't allocate memory for the mesh's primitive set's indices array\n");
-        exit(1);
+        return;   /* Batch 5: report, do not abort the host */
     }
 
     /* set the number of indices that have been added to 0 */
@@ -1428,7 +1428,7 @@ void xg_silhouette_set_view_position(XGSilhouette* sil, const CLvertex* pos)
     if (!sil)
     {
         printf("%s: received null XGSilhouette argument.\n", __FUNCTION__);
-        exit(1);        
+        return;   /* Batch 5: report, do not abort the host */
     }
 
     /* check position argument s*/
@@ -1447,7 +1447,7 @@ void xg_silhouette_set_view_direction(XGSilhouette* sil, const CLnormal* dir)
     if (!sil)
     {
         printf("%s: received null XGSilhouette argument.\n", __FUNCTION__);
-        exit(1);        
+        return;   /* Batch 5: report, do not abort the host */
     }
 
     /* check direction argument s*/
@@ -1466,7 +1466,7 @@ void xg_silhouette_set_view_half_angle(XGSilhouette *sil, float half_angle)
     if (!sil)
     {
         printf("%s: received null XGSilhouette argument.\n", __FUNCTION__);
-        exit(1);        
+        return;   /* Batch 5: report, do not abort the host */
     }
 
     /* check half angle, warn if value seems weird */

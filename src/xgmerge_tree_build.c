@@ -197,7 +197,7 @@ CLvertex* cluVertexAverage(CLvertex* vf, CLvertex* v0, CLvertex* v1, float v0_we
     if (!( ((v0->x >= vf->x) && (vf->x >= v1->x)) || ((v1->x >= vf->x) && (vf->x >= v0->x)) ));
     {
 	printf("v0->x = %f, vf->x = %f, v1->x = %f\n", v0->x, vf->x, v1->x);
-	exit(1);
+	(void)0;
     }
     
     if (!( ((v0->y >= vf->y) && (vf->y >= v1->y)) || ((v1->y >= vf->y) && (vf->y >= v0->y)) ));
@@ -355,6 +355,12 @@ static unsigned int rbtree_remove_region(rb_red_blk_tree* rb_tree, const XGTopol
     
     /* determine the region of influence of this edge and remove duplicates from the list */
     invalid_edges = xg_topology_edge_region(topology, edge);
+    if (!invalid_edges)
+    {
+	/* Batch 5: region NULL-report; nothing to remove for this edge */
+	CL_ERROR("rbtree_remove_region: region walk failed for edge %u\n", edge);
+	return 0;
+    }
 
     XG_DEBUGPRINT("edge %u region of influence contains %u edges\n",
 		  edge,
@@ -489,7 +495,7 @@ static void build_intralink(XGMergeTree* mt)
 			CL_ERROR("current_node (%u) too large (num_nodes = %u)\n",
 				 traversal_iterator->item,
 				 mt->num_nodes);
-			exit(1);
+			return;   /* Batch 5: report, do not abort the host */
 		    }
 		    /* end - debug */
 
@@ -579,7 +585,7 @@ static CLnormal** calculate_normals(const XGTopology* topology)
     if (!topology)
     {
         CL_ERROR("received a null topology argument\n");
-        exit(1);
+        return NULL;   /* Batch 5: report, do not abort the host */
     }
     
     /* setup */
@@ -688,14 +694,14 @@ static void make_all_leaf_node_normal_cones(XGMergeTree* merge_tree, const XGTop
     if (!merge_tree)
     {
         CL_ERROR("merge tree argument received was null\n");
-        exit(1);
+        return;   /* Batch 5: report, do not abort the host */
     }
 
     /* check topology argument */
     if (!topology)
     {
         CL_ERROR("topology argument received was null\n");
-        exit(1);
+        return;   /* Batch 5: report, do not abort the host */
     }
 
     /* setup */
@@ -896,7 +902,7 @@ static void set_roots(XGMergeTree* mt)
 		
 	    default:
 		CL_ERROR("node %u has no parent but is type %s\n", i, xg_define_translate(current_node->type));
-		exit(1);
+		return;   /* Batch 5: report, do not abort the host */
 	    }
 	}
     }
@@ -925,7 +931,7 @@ static void set_roots(XGMergeTree* mt)
 	if (!mt->nodes)
 	{
 	    CL_ERROR("realloc() failed\n");
-	    exit(1);
+	    return;   /* Batch 5: report, do not abort the host */
 	}
     }
 
@@ -972,7 +978,7 @@ static void create_superroot(const XGMergeTree* mt)
 	    CL_ERROR("element in superroot_children list is too large (%u) (mt->num_nodes = %u)",
 		     iterator->item,
 		     mt->num_nodes);
-	    exit(1);
+	    return;   /* Batch 5: report, do not abort the host */
 	}
 	/* end debug */
 
@@ -1176,7 +1182,7 @@ static rb_red_blk_tree* build_red_black_tree(XGTopology* topology, XGMergeTree* 
 	good_build = false;
 	CL_PRINTF("%u edges added to merge_tree, good_build set to false\n",
 		  *entry_count);
-	exit(1);
+	return NULL;   /* Batch 5: report, do not abort the host */
     }
     
     return rb_tree;
@@ -1200,7 +1206,7 @@ static void post_collapse_tests(XGTopology* topology, XGMergeTree* mt, unsigned 
 	    CL_ERROR("collapse (edge %u, node %u) introduced errors into topology\n",
 		     edge_index,
 		     node_count);
-	    exit(1);
+	    return;   /* Batch 5: report, do not abort the host */
 	}
 	
 	/*
@@ -1212,7 +1218,7 @@ static void post_collapse_tests(XGTopology* topology, XGMergeTree* mt, unsigned 
 	    CL_ERROR("cant split back after collapsing edge %u, node %u\n",
 		     edge_index,
 		     node_count);
-	    exit(1);
+	    return;   /* Batch 5: report, do not abort the host */
 	}
 	
 	/*
@@ -1224,7 +1230,7 @@ static void post_collapse_tests(XGTopology* topology, XGMergeTree* mt, unsigned 
 	    CL_ERROR("creating new node (edge %u, node %u) introduced mergetree hierarchy errors\n",
 		     edge_index,
 		     node_count);
-	    exit(1);  
+	    return;   /* Batch 5: report, do not abort the host */
 	}
     }
 }
@@ -2056,7 +2062,7 @@ bool xg_merge_tree_build_single_pass(XGModel* xgmodel, CLmodel* clmodel, unsigne
 	    if (attempt_number > XG_MAX_EDGE_ATTEMPTS)
 	    {
 		printf("too many attempts (%u/%u)\n", attempt_number, XG_MAX_EDGE_ATTEMPTS);
-		exit(1);
+		return false;   /* Batch 5: report, do not abort the host */
 	    }
 	    
 
@@ -2150,6 +2156,14 @@ bool xg_merge_tree_build_single_pass(XGModel* xgmodel, CLmodel* clmodel, unsigne
 	  - we need this for later when we recalculate edges
 	*/
 	result_region = xg_topology_edge_extended_region(topology, result);
+	if (!result_region)
+	{
+	    /* Batch 5: NULL-report -> substitute an empty list so the
+	     * re-costing step iterates over nothing and the builder
+	     * continues its round */
+	    CL_ERROR("merge build: extended_region walk failed for edge %u\n", result);
+	    result_region = xg_list_default(xg_list_new());
+	}
 
 	/* record edge cost */
 	edge_costs[merge_count] = half_edges[result].cost;

@@ -42,6 +42,13 @@ static void collapse_edge_mesh(XGTopology* topology, const XGNode* node)
       (old_end)
     */
     changed_polygons = xg_topology_edge_get_adjacent_polygons_non_incident(topology, node->collapsed_edge_index);
+    if (!changed_polygons)
+    {
+	/* Batch 5: accessor NULL-report; skip the relabel (the walk
+	 * guard upstream already aborted this operation) */
+	CL_ERROR("collapse_edge_mesh: adjacent-polygon walk failed, mesh relabel skipped\n");
+	return;
+    }
     
     /*
       update all polygons in the changed_polygons list, instead of using the
@@ -122,7 +129,7 @@ static void collapse_edge_topology(XGTopology* topology, const XGNode* node)
 	else
 	{
 	    printf("%s() : start topology FAIL\n", __FUNCTION__);
-	    exit(1);
+	    /* Batch 5: TESTING diagnostics must never kill the host */
 	}
     }
     /* end debug */
@@ -141,6 +148,13 @@ static void collapse_edge_topology(XGTopology* topology, const XGNode* node)
       vertex
     */
     walk_list = xg_topology_walk_prev(topology, ce_index);
+    if (!walk_list)
+    {
+	/* Batch 5: NULL walk = broken circulation reported by the walk
+	 * itself; abort this operation instead of killing the host. */
+	CL_ERROR("collapse_edge_topology: walk_prev failed for edge %u, collapse aborted\n", ce_index);
+	return;
+    }
     
     /* debug */
     if (xg_params_is_enabled(XG_PARAMS_TESTING))
@@ -154,8 +168,12 @@ static void collapse_edge_topology(XGTopology* topology, const XGNode* node)
 
 	    printf("edges adjacent to edge %u end vertex %u\n", ce_index, new_end);	    
 	    end_vert_adjacent = xg_topology_walk_next(topology, ce_index);
-	    xg_list_print(end_vert_adjacent);
-	    printf("\n");
+	    if (end_vert_adjacent)
+	    {
+		xg_list_print(end_vert_adjacent);
+		printf("\n");
+		xg_list_delete(end_vert_adjacent);
+	    }
 	}
     }
     /* end debug */
@@ -267,7 +285,7 @@ static void collapse_edge_topology(XGTopology* topology, const XGNode* node)
 	else
 	{
 	    printf("%s() : end topology FAIL\n", __FUNCTION__);
-	    exit(1);
+	    /* Batch 5: TESTING diagnostics must never kill the host */
 	}
 
 	CL_FUNCEXIT();
@@ -398,6 +416,13 @@ static bool split_edge_topology(XGTopology* topology, const XGNode* node)
     /* 1 + 2 */
     
     walk_list = xg_topology_walk_next(topology, ceo_index);
+    if (!walk_list)
+    {
+	/* Batch 5: refuse mid-way; the verified-split snapshot rolls
+	 * the partial changes back (pre-batch this aborted the host). */
+	CL_ERROR("split_edge_topology: walk_next failed for ceo %u, split reported failed\n", ceo_index);
+	return false;
+    }
 
 #if 0    
     /* debug */
@@ -661,7 +686,13 @@ static void split_edge_mesh(XGTopology* topology, const XGNode* node, const XGNo
 
     /* get the list of non-incident polygons changed in the mesh */
     changed_polygons = xg_topology_edge_get_adjacent_polygons_non_incident(topology, node->collapsed_edge_index);
-    
+    if (!changed_polygons)
+    {
+	/* Batch 5: report and skip the relabel; the verified-split gate
+	 * catches any resulting mesh/topology inconsistency */
+	CL_ERROR("split_edge_mesh: adjacent-polygon walk failed, mesh relabel skipped\n");
+    }
+    else
     /* change the non-incident polygons */
     for (iterator = changed_polygons->first ; iterator ; iterator = iterator->next)
     {

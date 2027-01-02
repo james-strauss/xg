@@ -15,49 +15,52 @@
 static unsigned int xg_view_node_visibility(XGLod* lod, unsigned int node_index, XGInstrumentation* ins)
 {
     CL_ERROR("XGView->%s() function pointer has not yet been set\n", __FUNCTION__);
-    exit(1);
+    /* Batch 5 (session 21): unset-view dispatch used to kill the host
+     * mid-frame; report the setup bug and return UNKNOWN so refine
+     * re-tests rather than dying (void placeholders below just return). */
+    return XG_VIS_UNKNOWN;
 }
 
 static void xg_view_render(void)
 {
     CL_ERROR("XGView->%s() function pointer has not yet been set\n", __FUNCTION__);
-    exit(1);
+    return;   /* Batch 5: report the setup bug, do not abort the host */
 }
 
 static void xg_view_print(void)
 {
     CL_ERROR("XGView->%s() function pointer has not yet been set\n", __FUNCTION__);
-    exit(1);
+    return;   /* Batch 5: report the setup bug, do not abort the host */
 }
 
 static void xg_view_set_position(const CLvertex* position)
 {
     CL_ERROR("XGView->%s() function pointer has not yet been set\n", __FUNCTION__);
-    exit(1);
+    return;   /* Batch 5: report the setup bug, do not abort the host */
 }
 
 static void xg_view_set_orientation(const CLnormal* orientation)
 {
     CL_ERROR("XGView->%s() function pointer has not yet been set\n", __FUNCTION__);
-    exit(1);
+    return;   /* Batch 5: report the setup bug, do not abort the host */
 }
 
 static void xg_view_translate(const CLnormal* normal)
 {
     CL_ERROR("XGView->%s() function pointer has not yet been set\n", __FUNCTION__);
-    exit(1);
+    return;   /* Batch 5: report the setup bug, do not abort the host */
 }
 
 static void xg_view_rotate(float angle, const CLnormal* normal)
 {
     CL_ERROR("XGView->%s() function pointer has not yet been set\n", __FUNCTION__);
-    exit(1);
+    return;   /* Batch 5: report the setup bug, do not abort the host */
 }
 
 static void xg_view_scale(float factor)
 {
     CL_ERROR("XGView->%s() function pointer has not yet been set\n", __FUNCTION__);
-    exit(1);
+    return;   /* Batch 5: report the setup bug, do not abort the host */
 }
 
 /*!

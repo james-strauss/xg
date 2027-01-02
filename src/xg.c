@@ -238,7 +238,9 @@ float triangle_quality(CLvertex* v0, CLvertex* v1, CLvertex* v2)
 	}
 	
 	printf("quality = %f\n", quality);
-	exit(1);
+	/* Batch 5 (session 21): a (numerically impossible) negative
+	 * triangle quality aborted the process; report, clamp, continue. */
+	quality = 0.0f;
     }
     /* end debug */
 

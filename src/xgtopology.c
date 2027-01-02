@@ -66,7 +66,7 @@ XGTopology* xg_topology_copy(XGTopology* dest, const XGTopology* const src)
 	CL_ERROR("dest, src = %p, %p\n",
 		 (void *) dest,
 		 (void *) src);
-	exit(1);
+	return NULL;   /* Batch 5: precondition misuse is reported, not lethal */
     }
     
     dest->num_half_edges = src->num_half_edges;
@@ -358,6 +358,12 @@ bool xg_topology_print_region_dot_file(const XGTopology* topology, unsigned int 
 
     /* get the region */
     region = xg_topology_edge_region(topology, edge_index);
+    if (!region)
+    {
+	/* Batch 5: region walks report NULL on broken circulations */
+	CL_ERROR("print_region_dot_file: region walk failed\n");
+	return false;
+    }
     
     /* print region */
     xg_list_print(region);
@@ -637,7 +643,8 @@ XGList* xg_topology_walk_next(const XGTopology* topology, unsigned int start_edg
 	{
 	    CL_ERROR("walked off the half-edge array (%u >= %u)\n",
 		     look_edge, topology->num_half_edges);
-	    exit(1);
+	    xg_list_delete(edges);
+	    return NULL;   /* Batch 5: broken circulation is reportable, not lethal */
 	}
 	xg_list_add_item_end(edges, look_edge);
 	look_edge = topology->half_edges[look_edge].next;
@@ -645,7 +652,8 @@ XGList* xg_topology_walk_next(const XGTopology* topology, unsigned int start_edg
 	{
 	    CL_ERROR("walked off the half-edge array (%u >= %u)\n",
 		     look_edge, topology->num_half_edges);
-	    exit(1);
+	    xg_list_delete(edges);
+	    return NULL;   /* Batch 5: broken circulation is reportable, not lethal */
 	}
 	xg_list_add_item_end(edges, look_edge);
     }
@@ -672,7 +680,8 @@ XGList* xg_topology_walk_next(const XGTopology* topology, unsigned int start_edg
 		      hes[h].collapsed ? "COLLAPSED" : "         ",
 		      hes[h].boundary ? " BOUNDARY" : "");
 	}
-	exit(1);
+	xg_list_delete(edges);
+	return NULL;   /* Batch 5: broken circulation is reportable, not lethal */
     }
     
     return edges;
@@ -723,7 +732,8 @@ XGList* xg_topology_walk_next_partial(const XGTopology* topology, unsigned int s
 	CL_ERROR("walked too long\n");
 	xg_list_print(edges);
 	CL_PRINTF("\n");
-	exit(1);
+	xg_list_delete(edges);
+	return NULL;   /* Batch 5: broken circulation is reportable, not lethal */
     }
     
     return edges;  
@@ -769,7 +779,8 @@ XGList* xg_topology_walk_next_reverse(const XGTopology* topology, unsigned int s
 	CL_ERROR("walked too long\n");
 	xg_list_print(edges);
 	CL_PRINTF("\n");
-	exit(1);
+	xg_list_delete(edges);
+	return NULL;   /* Batch 5: broken circulation is reportable, not lethal */
     }
     
     return edges;
@@ -810,7 +821,7 @@ unsigned int xg_topology_walk_next_reverse_last(const XGTopology* topology, unsi
     if (walk_length >= XG_MAX_WALK_LENGTH)
     {
 	CL_ERROR("walked too long\n");
-	exit(1);
+	return (unsigned int) -1;   /* Batch 5: failed walk sentinel */
     }
     
     return look_edge;  
@@ -923,7 +934,8 @@ XGList* xg_topology_walk_prev(const XGTopology* topology, unsigned int start_edg
 	CL_ERROR("walked too long\n");
 	xg_list_print(edges);
 	CL_PRINTF("\n");
-	exit(1);
+	xg_list_delete(edges);
+	return NULL;   /* Batch 5: broken circulation is reportable, not lethal */
     }
     
     return edges;
@@ -973,7 +985,8 @@ XGList* xg_topology_walk_prev_partial(const XGTopology* topology, unsigned int s
 	CL_ERROR("walked too long\n");
 	xg_list_print(edges);
 	CL_PRINTF("\n");
-	exit(1);
+	xg_list_delete(edges);
+	return NULL;   /* Batch 5: broken circulation is reportable, not lethal */
     }
     
     return edges;
@@ -1022,7 +1035,8 @@ XGList* xg_topology_walk_prev_reverse(const XGTopology* topology, unsigned int s
 	CL_ERROR("walked too long\n");
 	xg_list_print(edges);
 	CL_PRINTF("\n");
-	exit(1);
+	xg_list_delete(edges);
+	return NULL;   /* Batch 5: broken circulation is reportable, not lethal */
     }
     
     return edges;  
@@ -1063,7 +1077,7 @@ unsigned int xg_topology_walk_prev_reverse_last(const XGTopology* topology, unsi
     if (walk_length >= XG_MAX_WALK_LENGTH)
     {
 	CL_ERROR("walked too long\n");
-	exit(1);
+	return (unsigned int) -1;   /* Batch 5: failed walk sentinel */
     }
     
     return look_edge;   
@@ -1281,6 +1295,14 @@ XGList* xg_topology_edge_region(const XGTopology* topology, unsigned int edge_in
     eo_walk   = xg_topology_walk_next(topology, eo_index);
     en_walk   = xg_topology_walk_next_partial(topology, epo_index, en_index);
     eon_walk  = xg_topology_walk_next_partial(topology, eopo_index, eon_index);
+
+    /* Batch 5: walks now report broken circulations as NULL */
+    if (!e_walk || !eo_walk || !en_walk || !eon_walk)
+    {
+	xg_list_delete(e_walk); xg_list_delete(eo_walk);
+	xg_list_delete(en_walk); xg_list_delete(eon_walk);
+	return NULL;
+    }
     
     /* add the lists together */
     temp0 = xg_list_union(e_walk, eo_walk);
@@ -1399,7 +1421,8 @@ XGList* xg_topology_walk_opposite_next(const XGTopology* topology, unsigned int 
 	CL_ERROR("walked too long\n");
 	xg_list_print(edges);
 	CL_PRINTF("\n");
-	exit(1);
+	xg_list_delete(edges);
+	return NULL;   /* Batch 5: broken circulation is reportable, not lethal */
     }
     
     //CL_FUNCEXIT();
@@ -2027,7 +2050,9 @@ bool xg_topology_edge_test_TECC(const XGTopology* topology, unsigned int edge_in
 	    xg_topology_print_region(topology, edge_index);
 	    CL_PRINTF("\n");
 	    
-	    exit(1);
+	    xg_list_delete(intersection);
+	    return true;   /* Batch 5 (A6 signature): TECC FOUND - the caller
+	    prohibits the collapse; it never needed to be a process death */
 	}
 
 	xg_list_remove_item_slow(intersection, adjacent_vertex_0, NULL);
@@ -2066,7 +2091,9 @@ bool xg_topology_edge_test_TECC(const XGTopology* topology, unsigned int edge_in
 		xg_topology_print_region(topology, opposite_index);
 		CL_PRINTF("\n");
 		
-		exit(1);
+		xg_list_delete(intersection);
+		return true;   /* Batch 5 (A6 signature): TECC FOUND - the caller
+		prohibits the collapse; it never needed to be a process death */
 	    }
 	    
 	    xg_list_remove_item_slow(intersection, adjacent_vertex_1, NULL);
@@ -2321,6 +2348,12 @@ bool xg_topology_edge_test_TECC_collapse(XGTopology* topology, unsigned int edge
 
     /* get the list of edges in the region around the edge */
     region = xg_topology_edge_region(topology, edge);
+    if (!region)
+	{
+	    /* Batch 5: conservative on failed region walk - report TECC
+	     * so the collapse is prohibited rather than attempted blind */
+	    return true;
+	}
 
     /* make a dummy node describing the necessary collapse */
     xg_node_default(&dummy_node);
@@ -2406,7 +2439,8 @@ unsigned int xg_topology_edge_test_invalid_split(const XGTopology* topology, uns
     if (!(half_edges[edge].collapsed))
     {
 	CL_ERROR("Cannot split edge %u : Edge is not collapsed\n", edge);
-	exit(1);
+	return edge;   /* Batch 5: an uncollapsed edge is itself the
+	invalid-split answer; the A2 signature exits are all gone */
     }
     
     /* test if the edge.previous.opposite (epo) has been collapsed already */
@@ -2515,7 +2549,8 @@ XGList* xg_topology_edge_get_adjacent_polygons_start_vertex(const XGTopology* to
 	CL_ERROR("walked too long\n");
 	xg_list_print(adjacent_polygons);
 	CL_PRINTF("\n");
-	exit(1);
+	xg_list_delete(adjacent_polygons);
+	return NULL;   /* Batch 5 */
     }
 
     /* add adjacent polygons */
@@ -2577,7 +2612,8 @@ XGList* xg_topology_edge_get_adjacent_polygons_non_incident(const XGTopology* to
 	CL_ERROR("walked too long\n");
 	xg_list_print(adjacent_polygons);
 	CL_PRINTF("\n");
-	exit(1);
+	xg_list_delete(adjacent_polygons);
+	return NULL;   /* Batch 5 */
     }
     
     return adjacent_polygons;

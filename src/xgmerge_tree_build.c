@@ -421,6 +421,11 @@ static CLnormal* build_calculate_vertex_normal(XGTopology* topology, unsigned in
     
     /* for every edge, we use it and the next edge in the list to generate a polygon normal and store */
     polynorms = (CLnormal*) CL_MALLOC (adjacent_vertices->length * sizeof(CLnormal));
+    if (!polynorms)
+    {
+	CL_ERROR("build_calculate_vertex_normal() : ERROR : out of memory\n");
+	return NULL;
+    }
     
     normal_index = 0;
     for (iterator = adjacent_vertices->first ; iterator->next ; iterator = iterator->next)
@@ -594,6 +599,11 @@ static CLnormal** calculate_normals(const XGTopology* topology)
     
     /* create the array of centroids and the array of normals, one for each primitive */
     normals_array = (CLnormal**) CL_MALLOC (num_primitives * sizeof(CLnormal*));
+    if (!normals_array)
+    {
+	CL_ERROR("calculate_normals() : ERROR : out of memory\n");
+	return NULL;
+    }
 
     /* create edge vectors */
     e1 = clNewNormal();
@@ -710,9 +720,19 @@ static void make_all_leaf_node_normal_cones(XGMergeTree* merge_tree, const XGTop
 
     /* create normals_array */
     primitive_normals_array = calculate_normals(topology);
+    if (!primitive_normals_array)
+    {
+	/* Batch D2: cones cannot be built without the normals - skip (reported) */
+	return;
+    }
     
     /* initialise the node_visited array */
     node_visited = (bool*) CL_MALLOC(merge_tree->num_nodes * sizeof(bool));
+    if (!node_visited)
+    {
+	CL_ERROR("make_all_leaf_node_normal_cones() : ERROR : out of memory\n");
+	return;
+    }
     
     /*
       iterate through each node in the merge tree, setting it to unvisited
@@ -1092,6 +1112,15 @@ static XGMergeTree* build_merge_tree(unsigned int num_vertices, unsigned int num
     */
     mt->size_edge_collapsers = num_half_edges;
     mt->edge_collapsers = (unsigned int *) CL_MALLOC (mt->size_edge_collapsers * sizeof(unsigned int));
+    if (!mt->edge_collapsers)
+    {
+	CL_ERROR("build_merge_tree() : ERROR : out of memory\n");
+	free(mt->nodes);
+	free(mt->edge_collapsers);
+	free(mt->vertex_nodes);
+	free(mt);
+	return NULL;
+    }
     for (i = 0 ; i < mt->size_edge_collapsers ; i++)
     {
 	mt->edge_collapsers[i] = (unsigned int) -1;
@@ -1103,6 +1132,15 @@ static XGMergeTree* build_merge_tree(unsigned int num_vertices, unsigned int num
     */
     mt->size_vertex_nodes = num_vertices;
     mt->vertex_nodes = (unsigned int *) CL_MALLOC (mt->size_vertex_nodes * sizeof(unsigned int));
+    if (!mt->vertex_nodes)
+    {
+	CL_ERROR("build_merge_tree() : ERROR : out of memory\n");
+	free(mt->nodes);
+	free(mt->edge_collapsers);
+	free(mt->vertex_nodes);
+	free(mt);
+	return NULL;
+    }
     for (i = 0 ; i < mt->size_vertex_nodes ; i++)
     {
     	mt->vertex_nodes[i] = (unsigned int) -1;
@@ -1309,9 +1347,23 @@ bool xg_merge_tree_build(XGModel* xgmodel, CLmodel* clmodel, unsigned int cost_m
 
     /* initialise array for logging edge costs */
     edge_costs = (float*) malloc (clmodel->meshes[0]->num_vertices * sizeof(float));
+    if (!edge_costs)
+    {
+	CL_ERROR("xg_merge_tree_build() : ERROR : out of memory\n");
+	return false;
+    }
     edge_passes = (unsigned int*) malloc (clmodel->meshes[0]->num_vertices * sizeof(unsigned int));
     edge_teccs = (unsigned int*) malloc (clmodel->meshes[0]->num_vertices * sizeof(unsigned int));
     edge_uncollapsed_edges = (unsigned int*) malloc (clmodel->meshes[0]->num_vertices * sizeof(unsigned int));
+    if (!edge_costs || !edge_passes || !edge_teccs || !edge_uncollapsed_edges)
+    {
+	CL_ERROR("xg_merge_tree_build() : ERROR : out of memory\n");
+	free(edge_costs);
+	free(edge_passes);
+	free(edge_teccs);
+	free(edge_uncollapsed_edges);
+	return false;
+    }
     for (i = 0 ; i < clmodel->meshes[0]->num_vertices ; i++)
     {
 	edge_costs[i] = 0.0f;
@@ -1323,6 +1375,14 @@ bool xg_merge_tree_build(XGModel* xgmodel, CLmodel* clmodel, unsigned int cost_m
     pass_tecc_edges = (unsigned int*) malloc (64 * sizeof(unsigned int));
     pass_tecc_collapses = (unsigned int*) malloc (64 * sizeof(unsigned int));
     pass_foldover_collapses = (unsigned int*) malloc (64 * sizeof(unsigned int));
+    if (!pass_tecc_edges || !pass_tecc_collapses || !pass_foldover_collapses)
+    {
+	CL_ERROR("xg_merge_tree_build() : ERROR : out of memory\n");
+	free(pass_tecc_edges);
+	free(pass_tecc_collapses);
+	free(pass_foldover_collapses);
+	return false;
+    }
     for (i = 0 ; i < 64 ; i++)
     {
 	pass_tecc_edges[i] = 0;
@@ -1342,6 +1402,11 @@ bool xg_merge_tree_build(XGModel* xgmodel, CLmodel* clmodel, unsigned int cost_m
       setup some pointers to save time
     */
     mt = xgmodel->merge_tree;
+    if (!mt)
+    {
+	/* Batch D2: build_merge_tree reported OOM - refuse this build */
+	return false;
+    }
     topology = xgmodel->coarse_topology;
     half_edges = topology->half_edges;
     mesh = clmodel->meshes[0];
@@ -1750,6 +1815,16 @@ bool xg_merge_tree_build(XGModel* xgmodel, CLmodel* clmodel, unsigned int cost_m
 	pass_sd_cost = (float*) malloc (num_passes * sizeof(float));
 	pass_min_cost = (float*) malloc (num_passes * sizeof(float));
 	pass_max_cost = (float*) malloc (num_passes * sizeof(float));
+	if (!pass_merges || !pass_avg_cost || !pass_sd_cost || !pass_min_cost || !pass_max_cost)
+	{
+	    CL_ERROR("xg_merge_tree_build() : ERROR : out of memory\n");
+	    free(pass_merges);
+	    free(pass_avg_cost);
+	    free(pass_sd_cost);
+	    free(pass_min_cost);
+	    free(pass_max_cost);
+	    return false;
+	}
 	for (i = 0 ; i < num_passes ; i++)
 	{
 	    pass_merges[i] = 0;
@@ -1916,6 +1991,11 @@ bool xg_merge_tree_build_single_pass(XGModel* xgmodel, CLmodel* clmodel, unsigne
 
     /* initialise array for logging edge costs */
     edge_costs = (float*) malloc (clmodel->meshes[0]->num_vertices * sizeof(float));
+    if (!edge_costs)
+    {
+	CL_ERROR("xg_merge_tree_build_single_pass() : ERROR : out of memory\n");
+	return false;
+    }
     for (i = 0 ; i < clmodel->meshes[0]->num_vertices ; i++)
     {
 	edge_costs[i] = 0.0f;
@@ -1933,6 +2013,11 @@ bool xg_merge_tree_build_single_pass(XGModel* xgmodel, CLmodel* clmodel, unsigne
       setup some pointers to save time
     */
     mt = xgmodel->merge_tree;
+    if (!mt)
+    {
+	/* Batch D2: build_merge_tree reported OOM - refuse this build */
+	return false;
+    }
     topology = xgmodel->coarse_topology;
     half_edges = topology->half_edges;
     mesh = clmodel->meshes[0];
@@ -2024,7 +2109,7 @@ bool xg_merge_tree_build_single_pass(XGModel* xgmodel, CLmodel* clmodel, unsigne
 	{
 	    if (attempt_number >= ((entry_count - total_removed_count) / 2))
 	    {
-		printf("Tree exhausted from %u attempts (entry_count = %u, total_removed_count = %u)\n",
+		printf("Tree exhausted from %d attempts (entry_count = %u, total_removed_count = %u)\n",
 		       attempt_number,
 		       entry_count,
 		       total_removed_count);
@@ -2061,7 +2146,7 @@ bool xg_merge_tree_build_single_pass(XGModel* xgmodel, CLmodel* clmodel, unsigne
 	    //printf("attempts = %d\n", attempt_number);
 	    if (attempt_number > XG_MAX_EDGE_ATTEMPTS)
 	    {
-		printf("too many attempts (%u/%u)\n", attempt_number, XG_MAX_EDGE_ATTEMPTS);
+		printf("too many attempts (%d/%d)\n", attempt_number, XG_MAX_EDGE_ATTEMPTS);
 		return false;   /* Batch 5: report, do not abort the host */
 	    }
 	    

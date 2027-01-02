@@ -82,6 +82,12 @@ XGLod* xg_lod_copy(XGLod* dest, const XGLod* src)
     /* malloc space for the list_positions array */
     dest->size_list_positions = src->size_list_positions;
     dest->list_positions = (XGListLink**) CL_MALLOC(dest->size_list_positions * sizeof(XGListLink*));
+    if (!dest->list_positions)
+    {
+	/* Batch D2: report the partial copy (used to write through NULL) */
+	CL_ERROR("xg_lod_copy() : ERROR : allocation failed - partial copy returned\n");
+	return dest;
+    }
     for (i = 0 ; i < dest->size_list_positions ; i++)
     {
 	dest->list_positions[i] = 0;
@@ -102,6 +108,12 @@ XGLod* xg_lod_copy(XGLod* dest, const XGLod* src)
     /* copy node_states */
     dest->size_node_states = src->size_node_states;
     dest->node_states = (unsigned int*) CL_MALLOC(dest->size_node_states * sizeof(unsigned int));
+    if (!dest->node_states)
+    {
+	/* Batch D2: report the partial copy (used to write through NULL) */
+	CL_ERROR("xg_lod_copy() : ERROR : allocation failed - partial copy returned\n");
+	return dest;
+    }
     for (i = 0 ; i < dest->size_node_states ; i++)
     {
 	dest->node_states[i] = src->node_states[i];
@@ -110,6 +122,12 @@ XGLod* xg_lod_copy(XGLod* dest, const XGLod* src)
     /* copy node_ops */
     dest->size_node_ops = src->size_node_ops;
     dest->node_ops = (unsigned int*) CL_MALLOC(dest->size_node_ops * sizeof(unsigned int));
+    if (!dest->node_ops)
+    {
+	/* Batch D2: report the partial copy (used to write through NULL) */
+	CL_ERROR("xg_lod_copy() : ERROR : allocation failed - partial copy returned\n");
+	return dest;
+    }
     for (i = 0 ; i < dest->size_node_ops ; i++)
     {
 	dest->node_ops[i] = src->node_ops[i];
@@ -118,6 +136,12 @@ XGLod* xg_lod_copy(XGLod* dest, const XGLod* src)
     /* copy node_visibilities */
     dest->size_node_visibilities = src->size_node_visibilities;
     dest->node_visibilities = (unsigned int*) CL_MALLOC(dest->size_node_visibilities * sizeof(unsigned int));
+    if (!dest->node_visibilities)
+    {
+	/* Batch D2: report the partial copy (used to write through NULL) */
+	CL_ERROR("xg_lod_copy() : ERROR : allocation failed - partial copy returned\n");
+	return dest;
+    }
     for (i = 0 ; i < dest->size_node_visibilities ; i++)
     {
 	dest->node_visibilities[i] = src->node_visibilities[i];
@@ -126,6 +150,12 @@ XGLod* xg_lod_copy(XGLod* dest, const XGLod* src)
     /* copy active_polygons */
     dest->size_active_polygons = src->size_active_polygons;
     dest->active_polygons = (bool**) CL_MALLOC(sizeof(bool*));
+    if (!dest->active_polygons)
+    {
+	/* Batch D2: report the partial copy (used to write through NULL) */
+	CL_ERROR("xg_lod_copy() : ERROR : allocation failed - partial copy returned\n");
+	return dest;
+    }
     dest->active_polygons[0] = (bool*) CL_MALLOC(dest->size_active_polygons * sizeof(bool));
     dest->num_active_polygons = src->num_active_polygons;
     
@@ -662,13 +692,13 @@ bool xg_lod_equal(const XGLod* lod0, const XGLod* lod1)
 		/* display the two arrays */
 		for (i = 0 ; i < lod0->size_active_polygons ; i++)
 		{
-		    printf("%u ", lod0->active_polygons[0][i]);
+		    printf("%d ", lod0->active_polygons[0][i]);
 		}
 		printf("\n");
 
 		for (i = 0 ; i < lod1->size_active_polygons ; i++)
 		{
-		    printf("%u ", lod1->active_polygons[0][i]);
+		    printf("%d ", lod1->active_polygons[0][i]);
 		}
 		printf("\n");
 
@@ -957,7 +987,7 @@ typedef struct
     XGLod*       lod;
 } XGLodSnapshot;
 
-static void xglod_snapshot_take(XGLodSnapshot* snap, XGLod* lod)
+static bool xglod_snapshot_take(XGLodSnapshot* snap, XGLod* lod)
 {
     unsigned int i;
 
@@ -965,24 +995,102 @@ static void xglod_snapshot_take(XGLodSnapshot* snap, XGLod* lod)
     snap->lod = lod;
 
     snap->half_edges_saved = (XGHalfEdge*) malloc(lod->topology->num_half_edges * sizeof(XGHalfEdge));
+    if (!snap->half_edges_saved)
+    {
+	/* Batch D2: a snapshot we cannot complete is a split we must refuse */
+	CL_ERROR("xglod_snapshot_take() : ERROR : out of memory\n");
+	free(snap->half_edges_saved);
+	free(snap->nodes_saved);
+	free(snap->states_saved);
+	free(snap->ops_saved);
+	free(snap->poly_saved);
+	free(snap->mesh_indices_saved);
+	free(snap->positions_saved);
+	return false;
+    }
     memcpy(snap->half_edges_saved, lod->topology->half_edges,
 	   lod->topology->num_half_edges * sizeof(XGHalfEdge));
 
     snap->nodes_saved = (XGNode*) malloc(lod->creator->merge_tree->num_nodes * sizeof(XGNode));
+    if (!snap->nodes_saved)
+    {
+	/* Batch D2: a snapshot we cannot complete is a split we must refuse */
+	CL_ERROR("xglod_snapshot_take() : ERROR : out of memory\n");
+	free(snap->half_edges_saved);
+	free(snap->nodes_saved);
+	free(snap->states_saved);
+	free(snap->ops_saved);
+	free(snap->poly_saved);
+	free(snap->mesh_indices_saved);
+	free(snap->positions_saved);
+	return false;
+    }
     memcpy(snap->nodes_saved, lod->creator->merge_tree->nodes,
 	   lod->creator->merge_tree->num_nodes * sizeof(XGNode));
 
     snap->states_saved = (unsigned int*) malloc(lod->size_node_states * sizeof(unsigned int));
+    if (!snap->states_saved)
+    {
+	/* Batch D2: a snapshot we cannot complete is a split we must refuse */
+	CL_ERROR("xglod_snapshot_take() : ERROR : out of memory\n");
+	free(snap->half_edges_saved);
+	free(snap->nodes_saved);
+	free(snap->states_saved);
+	free(snap->ops_saved);
+	free(snap->poly_saved);
+	free(snap->mesh_indices_saved);
+	free(snap->positions_saved);
+	return false;
+    }
     memcpy(snap->states_saved, lod->node_states, lod->size_node_states * sizeof(unsigned int));
 
     snap->ops_saved = (unsigned int*) malloc(lod->size_node_ops * sizeof(unsigned int));
+    if (!snap->ops_saved)
+    {
+	/* Batch D2: a snapshot we cannot complete is a split we must refuse */
+	CL_ERROR("xglod_snapshot_take() : ERROR : out of memory\n");
+	free(snap->half_edges_saved);
+	free(snap->nodes_saved);
+	free(snap->states_saved);
+	free(snap->ops_saved);
+	free(snap->poly_saved);
+	free(snap->mesh_indices_saved);
+	free(snap->positions_saved);
+	return false;
+    }
     memcpy(snap->ops_saved, lod->node_ops, lod->size_node_ops * sizeof(unsigned int));
 
     snap->poly_saved = (char*) malloc(lod->size_active_polygons);
+    if (!snap->poly_saved)
+    {
+	/* Batch D2: a snapshot we cannot complete is a split we must refuse */
+	CL_ERROR("xglod_snapshot_take() : ERROR : out of memory\n");
+	free(snap->half_edges_saved);
+	free(snap->nodes_saved);
+	free(snap->states_saved);
+	free(snap->ops_saved);
+	free(snap->poly_saved);
+	free(snap->mesh_indices_saved);
+	free(snap->positions_saved);
+	return false;
+    }
     memcpy(snap->poly_saved, lod->active_polygons[0], lod->size_active_polygons);
 
     snap->mesh_indices_count = lod->topology->mesh->primitivesets[0]->num_indices;
     snap->mesh_indices_saved = (unsigned int*) malloc(snap->mesh_indices_count * sizeof(unsigned int));
+    if (!snap->mesh_indices_saved)
+    {
+	/* Batch D2: a snapshot we cannot complete is a split we must refuse */
+	CL_ERROR("xglod_snapshot_take() : ERROR : out of memory\n");
+	free(snap->half_edges_saved);
+	free(snap->nodes_saved);
+	free(snap->states_saved);
+	free(snap->ops_saved);
+	free(snap->poly_saved);
+	free(snap->mesh_indices_saved);
+	free(snap->positions_saved);
+	return false;
+    }
     memcpy(snap->mesh_indices_saved, lod->topology->mesh->primitivesets[0]->indices,
 	   snap->mesh_indices_count * sizeof(unsigned int));
 
@@ -993,10 +1101,25 @@ static void xglod_snapshot_take(XGLodSnapshot* snap, XGLod* lod)
 						   lod->active_nodes));
 
     snap->positions_saved = (XGListLink**) malloc(lod->size_list_positions * sizeof(XGListLink*));
+    if (!snap->positions_saved)
+    {
+	/* Batch D2: a snapshot we cannot complete is a split we must refuse */
+	CL_ERROR("xglod_snapshot_take() : ERROR : out of memory\n");
+	free(snap->half_edges_saved);
+	free(snap->nodes_saved);
+	free(snap->states_saved);
+	free(snap->ops_saved);
+	free(snap->poly_saved);
+	free(snap->mesh_indices_saved);
+	free(snap->positions_saved);
+	return false;
+    }
     memcpy(snap->positions_saved, lod->list_positions, lod->size_list_positions * sizeof(XGListLink*));
 
     snap->num_active_polygons_saved = lod->num_active_polygons;
     snap->num_collapsed_saved = lod->topology->num_collapsed_half_edges;
+
+    return true;
 }
 
 /* Rebuild lod->active_nodes from the saved sorted copy: clear the live
@@ -1125,7 +1248,11 @@ static bool xglod_try_verified_split(XGLod* lod, unsigned int node_index)
     XGLodSnapshot snap;
     bool ok;
 
-    xglod_snapshot_take(&snap, lod);
+    if (!xglod_snapshot_take(&snap, lod))
+    {
+	/* could not even record how to undo it - refuse */
+	return false;
+    }
 
     xglod_split_abort_guard_active = true;
     if (setjmp(xglod_split_abort_jmp) != 0)
@@ -1342,7 +1469,7 @@ bool xg_lod_node_collapse(XGLod* lod, unsigned int node_index, XGListLink** prot
 	 * slot), and replace_item through it corrupts the frontier.
 	 * This is the A2 desync origin caught red-handed. */
 	fprintf(stderr, "COLLAPSE-NOTACTIVE node=%u state=%u parent=%u "
-			"parent_state=%u parent_on_list=%u\n",
+			"parent_state=%u parent_on_list=%d\n",
 		node_index, (unsigned int) lod->node_states[node_index],
 		parent_index, (unsigned int) lod->node_states[parent_index],
 		lod->list_positions[parent_index] != NULL);
@@ -1477,7 +1604,7 @@ static unsigned int split_nodes_list(XGLod* lod, XGList* split_nodes, XGInstrume
 	/* check for out of control lists that grow beyond correctness */
 	if (split_nodes->length > XG_MAX_LIST_LENGTH)
 	{
-	    CL_ERROR("length of list split_nodes exceeded maximum (%u)\n",
+	    CL_ERROR("length of list split_nodes exceeded maximum (%d)\n",
 		     XG_MAX_LIST_LENGTH);
 	    /* Batch 5: stop processing this split list (the caller's
 	     * next refine pass re-derives it); return actions done. */
@@ -3836,6 +3963,11 @@ void xg_lod_print_triangle_quality(XGLod* lod)
 
     /* malloc an array to hold the qualitys */
     poly_quality = (float*) malloc (active_poly_count * sizeof(float));
+    if (!poly_quality)
+    {
+	CL_ERROR("xg_lod_print_triangle_quality() : ERROR : out of memory\n");
+	return;
+    }
 
     /* calc qualitys and add to array */
     for (i = 0 ; i < lod->size_active_polygons ; i++)
@@ -3868,6 +4000,11 @@ void xg_lod_print_vertex_degree(XGLod* lod)
 	
     /* malloc an array to hold the degrees */
     vertex_degree = (unsigned int*) malloc (lod->topology->mesh->num_vertices * sizeof(unsigned int));
+    if (!vertex_degree)
+    {
+	CL_ERROR("xg_lod_print_vertex_degree() : ERROR : out of memory\n");
+	return;
+    }
     for (i = 0 ; i < lod->topology->mesh->num_vertices ; i++)
     {
 	vertex_degree[i] = 0;

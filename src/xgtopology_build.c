@@ -60,6 +60,11 @@ bool xg_topology_build(XGModel* xgmodel, const CLmodel* clmodel)
     xgmodel->fine_topology->num_half_edges = clmodel->meshes[0]->primitivesets[0]->num_indices;
     xgmodel->fine_topology->num_collapsed_half_edges = 0;
     xgmodel->fine_topology->half_edges = (XGHalfEdge*) CL_MALLOC(xgmodel->fine_topology->num_half_edges * sizeof(XGHalfEdge));
+    if (!xgmodel->fine_topology->half_edges)
+    {
+	CL_ERROR("xg_topology_build() : ERROR : out of memory\n");
+	return false;
+    }
 
     for (i = 0 ; i < xgmodel->fine_topology->num_half_edges ; i++)
     {
@@ -244,6 +249,11 @@ bool xg_topology_build(XGModel* xgmodel, const CLmodel* clmodel)
 	old_half_edges = half_edges;
 	xgmodel->fine_topology->num_half_edges = old_num_half_edges + boundary_edges->length;
 	xgmodel->fine_topology->half_edges = (XGHalfEdge*) CL_MALLOC(xgmodel->fine_topology->num_half_edges * sizeof(XGHalfEdge));
+	if (!xgmodel->fine_topology->half_edges)
+	{
+	    CL_ERROR("xg_topology_build() : ERROR : out of memory\n");
+	    return false;
+	}
 	half_edges = xgmodel->fine_topology->half_edges;
 	
 	/* init new edges */

@@ -72,6 +72,12 @@ XGTopology* xg_topology_copy(XGTopology* dest, const XGTopology* const src)
     dest->num_half_edges = src->num_half_edges;
 
     dest->half_edges = (XGHalfEdge*) CL_MALLOC(dest->num_half_edges * sizeof(XGHalfEdge));
+    if (!dest->half_edges)
+    {
+	/* Batch D2: report the partial copy (used to write through NULL) */
+	CL_ERROR("xg_topology_copy() : ERROR : allocation failed - partial copy returned\n");
+	return dest;
+    }
     dest->half_edges = (XGHalfEdge*) CL_MEMCPY(dest->half_edges, src->half_edges, dest->num_half_edges * sizeof(XGHalfEdge)); 
 
     dest->num_collapsed_half_edges = src->num_collapsed_half_edges;
@@ -527,6 +533,11 @@ void xg_topology_read(XGTopology* dest, FILE* file)
     fread(&dest->num_half_edges, sizeof(unsigned int), 1, file);
     
     dest->half_edges = (XGHalfEdge*) CL_MALLOC(dest->num_half_edges * sizeof(XGHalfEdge));
+    if (!dest->half_edges)
+    {
+	CL_ERROR("xg_topology_read() : ERROR : out of memory\n");
+	return;
+    }
     
     for (i = 0 ; i < dest->num_half_edges ; i++)
     {
@@ -574,6 +585,12 @@ XGTopology* xg_topology_copy_region(const XGTopology* topology, unsigned int* ed
     result = xg_topology_default(xg_topology_new());
     result->num_half_edges = region->length;
     result->half_edges = (XGHalfEdge*) CL_MALLOC(result->num_half_edges * sizeof(XGHalfEdge));
+    if (!result->half_edges)
+    {
+	/* callers of xg_topology_edge_region already handle NULL (Batch 5) */
+	CL_ERROR("xg_topology_edge_region() : ERROR : out of memory\n");
+	return NULL;
+    }
 
     /* setup the half_edges */
     real_edge = 0;
@@ -1456,6 +1473,11 @@ XGList** xg_topology_get_adjacent_edge_lists(const XGTopology* topology)
 
     /* create the array of lists */
     adjacent_edge_lists = (XGList**) CL_MALLOC(topology->mesh->num_vertices * sizeof(XGList*));
+    if (!adjacent_edge_lists)
+    {
+	CL_ERROR("xg_topology_walk_prev_test() : ERROR : out of memory\n");
+	return false;
+    }
 
     /* initialise the lists to empty */
     for (i = 0 ; i < topology->mesh->num_vertices ; i++)
@@ -2220,6 +2242,11 @@ bool xg_topology_edge_test_foldover_collapse(const XGTopology* topology, unsigne
       list to generate a polygon normal
     */
     pre_collapse_polynorms = (CLnormal*) CL_MALLOC(num_polynorms * sizeof(CLnormal));
+    if (!pre_collapse_polynorms)
+    {
+	CL_ERROR("edge_test_foldover_collapse() : ERROR : out of memory\n");
+	return false;
+    }
     
     i = 0;
     for (iterator = adjacent_vertices->first ; iterator->next ; iterator = iterator->next)
@@ -2261,6 +2288,12 @@ bool xg_topology_edge_test_foldover_collapse(const XGTopology* topology, unsigne
       list to generate a polygon normal
     */
     post_collapse_polynorms = (CLnormal*) CL_MALLOC(num_polynorms * sizeof(CLnormal));
+    if (!post_collapse_polynorms)
+    {
+	CL_ERROR("edge_test_foldover_collapse() : ERROR : out of memory\n");
+	free(pre_collapse_polynorms);
+	return false;
+    }
     
     i = 0;
     for (iterator = adjacent_vertices->first ; iterator->next ; iterator = iterator->next)
@@ -2281,7 +2314,14 @@ bool xg_topology_edge_test_foldover_collapse(const XGTopology* topology, unsigne
 			 &topology->mesh->vertices[adjacent_vertices->first->item]);
     
     /* do some comparison between normals */
-    normal_difference_angles = (float*) CL_MALLOC(num_polynorms * sizeof(float));    
+    normal_difference_angles = (float*) CL_MALLOC(num_polynorms * sizeof(float));
+    if (!normal_difference_angles)
+    {
+	CL_ERROR("edge_test_foldover_collapse() : ERROR : out of memory\n");
+	free(pre_collapse_polynorms);
+	free(post_collapse_polynorms);
+	return false;
+    }
     for (i = 0 ; i < num_polynorms ; i++)
     {
 	normal_difference_angles[i] = CL_RAD2DEG(xg_acos(cluNormalDotProduct(&pre_collapse_polynorms[i], &post_collapse_polynorms[i])));
@@ -2638,6 +2678,12 @@ XGList* xg_topology_get_active_polygons(const XGTopology* topology)
     
     active_polygons = xg_list_default(xg_list_new());
     activity = (bool*) CL_MALLOC(topology->mesh->primitivesets[0]->num_indices / 3  * sizeof(bool));
+    if (!activity)
+    {
+	CL_ERROR("xg_topology_get_active_polygons() : ERROR : out of memory\n");
+	xg_list_delete(active_polygons);
+	return NULL;
+    }
     
     /* init activity */
     for (i = 0 ; i < topology->mesh->primitivesets[0]->num_indices / 3 ; i++)

@@ -131,7 +131,7 @@ bool xg_merge_tree_print(const XGMergeTree* mt)
 	}
     }
 
-    printf(" - superroot = %ld\n", (mt->superroot - mt->nodes));
+    printf(" - superroot = %d\n", (mt->superroot - mt->nodes));
     printf(" - superroot_children =");
     xg_list_print(mt->superroot_children);
     printf("\n");
@@ -256,6 +256,11 @@ void xg_merge_tree_read(XGMergeTree* dest, FILE* file)
  
     fread(&dest->num_nodes, sizeof(unsigned int), 1, file);
     dest->nodes = (XGNode*) CL_MALLOC(dest->num_nodes * sizeof(XGNode));
+    if (!dest->nodes)
+    {
+	CL_ERROR("xg_merge_tree_read() : ERROR : out of memory\n");
+	return;
+    }
     
     for (i = 0 ; i < dest->num_nodes ; i++)
     {
@@ -277,6 +282,11 @@ void xg_merge_tree_read(XGMergeTree* dest, FILE* file)
 
     fread(&dest->size_edge_collapsers, sizeof(unsigned int), 1, file);
     dest->edge_collapsers = (unsigned int *) CL_MALLOC(dest->size_edge_collapsers * sizeof(unsigned int));
+    if (!dest->edge_collapsers)
+    {
+	CL_ERROR("xg_merge_tree_read() : ERROR : out of memory\n");
+	return;
+    }
     for (i = 0 ; i < dest->size_edge_collapsers ; i++)
     {
 	fread(dest->edge_collapsers + i, sizeof(unsigned int), 1, file); 
@@ -284,6 +294,11 @@ void xg_merge_tree_read(XGMergeTree* dest, FILE* file)
 
     fread(&dest->size_vertex_nodes, sizeof(unsigned int), 1, file);
     dest->vertex_nodes = (unsigned int *) CL_MALLOC(dest->size_vertex_nodes * sizeof(unsigned int));
+    if (!dest->vertex_nodes)
+    {
+	CL_ERROR("xg_merge_tree_read() : ERROR : out of memory\n");
+	return;
+    }
     for (i = 0 ; i < dest->size_vertex_nodes ; i++)
     {
 	fread(dest->vertex_nodes + i, sizeof(unsigned int), 1, file); 
@@ -1134,6 +1149,11 @@ bool xg_merge_tree_print_descendants_from_list(const XGMergeTree* mt, XGList* an
     /* malloc a counts array to count nodes with each root as highest ancestor */
     num_roots = ancestor_list->length;
     root_counts = (unsigned int*) CL_MALLOC(num_roots * sizeof(unsigned int));
+    if (!root_counts)
+    {
+	CL_ERROR("xg_merge_tree_print_descendants_from_list() : ERROR : out of memory\n");
+	return false;
+    }
     
     /* init counts */
     for (i = 0 ; i < num_roots ; i++)

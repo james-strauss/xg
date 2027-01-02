@@ -910,6 +910,11 @@ XGListLink* xg_list_highest(const XGList* list, unsigned int limit)
 
     /* create a temporary highest that isnt very high */
     temp = (XGListLink*) malloc (sizeof(XGListLink));
+    if (!temp)
+    {
+	CL_ERROR("xg_list_highest() : ERROR : out of memory\n");
+	return NULL;
+    }
     temp->item = 0;
     highest = temp;
 

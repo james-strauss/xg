@@ -516,6 +516,11 @@ struct timeval* xg_instrumentation_get_time(void)
     struct timeval* t;
     
     t = (struct timeval*) malloc (sizeof(struct timeval));
+    if (!t)
+    {
+	CL_ERROR("xg_instrumentation_get_time() : ERROR : out of memory\n");
+	return NULL;
+    }
 
     gettimeofday(t, NULL);
 

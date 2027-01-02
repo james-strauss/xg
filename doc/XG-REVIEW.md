@@ -428,19 +428,39 @@ yields NULL-store segfaults instead of diagnostics.
    backstop for any exit path missed; probes confirm no live path reaches it.
 2. **Unchecked `CL_MALLOC`** in roughly half of allocation sites (`xgsilhouette.c` mixes
    checked and unchecked within one function).
+   **FIXED (D2 sweep, session 22).** Every allocation site in the library now checks its
+   result and reports via `CL_ERROR` with the Batch-5 return discipline: partial
+   copy/read functions return the partial object (or `NULL` where callers already
+   handle it - e.g. `xg_topology_edge_region`, `xg_topology_get_active_polygons`);
+   `xglod_snapshot_take` became bool (an unrecordable snapshot = refused split);
+   `build_merge_tree` failure is propagated by both build entry points; foldover and
+   quality scratch failures cost `XG_MAX_EDGE_COST` / report false; the merge-tree
+   builder frees its scratch stats arrays on OOM. ~45 guards added.
 3. **`stack.c`: `StackPush` has no capacity check outside `DEBUG`** — any invariant slip
    becomes a heap overflow; `StackPop` on empty returns garbage (underflow);
    `StackInit(0)` + `StackPush` mode mix.
 4. **`unsigned int` printed with `%d`**, `size_t` as `%d` in several `printf`s (harmless
    32-bit, broken 64-bit).
+   **FIXED (D4 sweep, session 22).** All 36 mismatches corrected (`%d`/`%u` sign fixes
+   in `xgsilhouette` debug output, `%u`-with-int in `xglod`/`xgmerge_tree_build` trace,
+   `%ld`-with-int in `xgmerge_tree`). The library now compiles with ZERO warnings under
+   `-Wall -Wformat -Wformat-signedness`; `tools/fmtcheck.sh` locks that in as a
+   regression gate.
 5. **O(n²) hot spots:** `xg_lod_test()` is O(active × nodes); refine passes traverse the
    full node array; silhouette rebuilds a linked list per frame where a bitmap+array is
    indicated; `xg_lod_test`'s "more than num_nodes active" check can never fire usefully.
-6. **Per-pass `malloc`/`free` of `split_nodes`/`collapse_nodes` arrays** (1000 ints
-   each, every refine pass) — hoistable into XGLod.
+6. **Per-pass allocation churn of the `split_nodes`/`collapse_nodes` work lists** -
+   `xg_list_default(xg_list_new())` plus one `XGListLink` malloc per appended node,
+   created and destroyed per refine-pass op branch (hottest on wrinklehi: thousands of
+   malloc/free pairs per frame) - hoistable into XGLod as reusable scratch.
+   (Wording corrected session 22: the earlier "fixed 1000-int arrays" description was
+   part of the retracted C11 myth; the real churn is the list machinery.)
 7. **`red_black_tree.c` is verbatim third-party code** (Celso Conceição Júnior) shipped
-   without a license header, no attribution in `LICENSE`/`README`. Also: `RBTreeInsert`
-   leaks bookkeeping on duplicate-key insertion; `RBTreeSuccessor` can NULL-deref.
+   without a license header, no attribution in `LICENSE`/`README`.
+   **ATTRIBUTION FIXED** at repo setup: `LICENSE` carries the third-party notice
+   (see the section naming the red-black tree implementation).
+   **Still open:** `RBTreeInsert` leaks bookkeeping on duplicate-key insertion;
+   `RBTreeSuccessor` can NULL-deref if called on a node with no successor.
 8. **Header/library drift — declared-but-undefined (call = link error):**
    `xg_lod_node_type`, `xg_topology_edge_get_adjacent_polygons`,
    `xg_topology_edge_test_walk_next/prev`, `xg_topology_print_edge_list`,
@@ -461,6 +481,11 @@ yields NULL-store segfaults instead of diagnostics.
     `xgview_lod.c` projected-window helpers unused.
 11. **Instrumentation** assumes `xg_instrumentation_default` ran (`new` doesn't zero);
     `calc_time` `tv_usec` arithmetic borrow handling suspect on some paths.
+    **CLOSED (session 22, claim half-retracted).** The "borrow handling suspect" claim
+    was disproven in session 20: the real defect was a UNIT bug (microseconds printed
+    as milliseconds), fixed then with the ms contract documented in `xg.h`. The
+    new-does-not-zero convention is the deliberate library-wide `new`+`default` idiom
+    (see C7 retraction); `get_time` now at least checks its malloc (D2).
 12. **`const` correctness** broadly good (plus), but `xg_lod_test` casts away const via
     a `mutable_lod` alias.
 13. **Makefile:** `-DNDEBUG` kills the `assert()`s that are the *only* bounds checks in

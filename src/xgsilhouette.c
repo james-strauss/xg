@@ -738,6 +738,12 @@ XGSilhouette* xg_silhouette_build(XGModel* xgmodel)
     
     /* create the node visibilites array and initialise the elements to unknown visibility */
     sil->node_visibilities = (unsigned int*) CL_MALLOC(sizeof(unsigned int) * sil->num_nodes);
+    if (!sil->node_visibilities)
+    {
+	/* OOM during build: report and fail the build (partial sil leaks - deliberate under OOM) */
+	CL_ERROR("xg_silhouette_build() : ERROR : out of memory\n");
+	return NULL;
+    }
     for (i = 0; i < sil->num_nodes; i++)
     {
         sil->node_visibilities[i] = XG_VIS_UNKNOWN;
@@ -745,6 +751,12 @@ XGSilhouette* xg_silhouette_build(XGModel* xgmodel)
     
     /* create the half edge visibilites array and initialise the elements to unknown visibility */
     sil->half_edge_visibilities = (unsigned int*) CL_MALLOC(sizeof(unsigned int) * sil->num_half_edges);
+    if (!sil->half_edge_visibilities)
+    {
+	/* OOM during build: report and fail the build (partial sil leaks - deliberate under OOM) */
+	CL_ERROR("xg_silhouette_build() : ERROR : out of memory\n");
+	return NULL;
+    }
     for (i = 0; i < sil->num_half_edges; i++)
     {
         sil->half_edge_visibilities[i] = XG_EDGE_VISIBILITY_UNKNOWN;
@@ -932,7 +944,7 @@ static void update_visible_nodes(XGSilhouette *sil)
         /* pop the item off the top of stack */
         node_index = StackPop(stack);
         
-        XG_DEBUGPRINT("\tcurrent node: %d (stack contains %d items)\n", node_index, StackNumItems(stack));
+        XG_DEBUGPRINT("\tcurrent node: %u (stack contains %u items)\n", node_index, StackNumItems(stack));
         
         /* if the node has already been visited, skip it */
         if (nodes_visited[node_index] == true)
@@ -962,7 +974,7 @@ static void update_visible_nodes(XGSilhouette *sil)
         if (visibility == XG_VIS_VISIBLE)
         {
             /* the node is visible */
-            XG_DEBUGPRINT("\t\tnode %d deemed visible.\n", node_index);
+            XG_DEBUGPRINT("\t\tnode %u deemed visible.\n", node_index);
 
             /* is the node a leaf node? (QUIRK FIX A1 cluster: LEAFROOT
              * - a single-node tree - was not handled here and fell into
@@ -988,7 +1000,7 @@ static void update_visible_nodes(XGSilhouette *sil)
         else
         {
             /* the node is not visible */
-            XG_DEBUGPRINT("\t\tnode %d deemed invisible.\n", node_index);
+            XG_DEBUGPRINT("\t\tnode %u deemed invisible.\n", node_index);
 
             /* mark it as invisible */
             sil->node_visibilities[node_index] = XG_VIS_INVISIBLE_NOT_SILHOUETTE;
@@ -998,7 +1010,7 @@ static void update_visible_nodes(XGSilhouette *sil)
     }
 
     /* TODO: the following printf() should be a XG_DEBUGPRINT() */
-    printf("%s: traversed %d of %d merge tree nodes (%.2f%% of nodes, %.2f%% of vertices)\n",
+    printf("%s: traversed %u of %u merge tree nodes (%.2f%% of nodes, %.2f%% of vertices)\n",
             __FUNCTION__, visit_count, sil->num_nodes,
             ((float)visit_count / (float)sil->num_nodes * 100.0f),
             ((float)visit_count / (float)sil->num_vertices * 100.0f) );
@@ -1038,7 +1050,7 @@ static unsigned int primitive_facing(const XGSilhouette* sil, unsigned int prim_
         return sil->primitive_facings[prim_index];
     }
 
-    XG_DEBUGPRINT("\t\t\tFacingness of primitive %d is unknown, testing...\n", prim_index);
+    XG_DEBUGPRINT("\t\t\tFacingness of primitive %u is unknown, testing...\n", prim_index);
 
     /* get the view vector to the primitive */
     viewvect.i = sil->primitive_centroids[prim_index].x - sil->view_cone->origin.x;
@@ -1069,12 +1081,12 @@ static unsigned int edge_visibility(const XGSilhouette *sil, unsigned int half_e
     half_edge = &sil->creator->fine_topology->half_edges[ half_edge_index ];
     half_edge_opposite = &sil->creator->fine_topology->half_edges[ half_edge->opposite ];
 
-    XG_DEBUGPRINT("\t\tTesting whether half edge %d lies on the silhouette.\n", half_edge_index);
+    XG_DEBUGPRINT("\t\tTesting whether half edge %u lies on the silhouette.\n", half_edge_index);
     
     /* if the edge is a border edge, deem it as a silhouette edge */
     if (half_edge->boundary == true)
     {
-        XG_DEBUGPRINT("\t\t\tHalf edge %d is a boundary edge, returning as visible.\n", half_edge_index);
+        XG_DEBUGPRINT("\t\t\tHalf edge %u is a boundary edge, returning as visible.\n", half_edge_index);
         return XG_EDGE_VISIBILITY_SILHOUETTE;
     }
 
@@ -1090,11 +1102,11 @@ static unsigned int edge_visibility(const XGSilhouette *sil, unsigned int half_e
     if (half_edge_opposite->boundary == true
         || prim2_index == (unsigned int) -1)
     {
-        XG_DEBUGPRINT("\t\t\tHalf edge %d has a boundary-ghost opposite, returning as visible.\n", half_edge_index);
+        XG_DEBUGPRINT("\t\t\tHalf edge %u has a boundary-ghost opposite, returning as visible.\n", half_edge_index);
         return XG_EDGE_VISIBILITY_SILHOUETTE;
     }
 
-    XG_DEBUGPRINT("\t\tAdjacent to primitives %d and %d.\n", prim1_index, prim2_index);
+    XG_DEBUGPRINT("\t\tAdjacent to primitives %u and %u.\n", prim1_index, prim2_index);
    
     /* if the facingness of primitive #1 is unknown, compute it now. */
     primitive_facing(sil, prim1_index);
@@ -1107,28 +1119,28 @@ static unsigned int edge_visibility(const XGSilhouette *sil, unsigned int half_e
     
     if (sil->primitive_facings[prim1_index] == XG_PRIMITIVE_FACING_FRONT)
     {
-        XG_DEBUGPRINT("\t\t\tLeft face (%d) is front facing.\n", prim1_index);
+        XG_DEBUGPRINT("\t\t\tLeft face (%u) is front facing.\n", prim1_index);
     }
     else if (sil->primitive_facings[prim1_index] == XG_PRIMITIVE_FACING_BACK)
     {
-        XG_DEBUGPRINT("\t\t\tLeft face (%d) is back facing.\n", prim1_index);
+        XG_DEBUGPRINT("\t\t\tLeft face (%u) is back facing.\n", prim1_index);
     }
     else
     {
-        XG_DEBUGPRINT("\t\t\tLeft face (%d) is unknown facing.\n", prim1_index);
+        XG_DEBUGPRINT("\t\t\tLeft face (%u) is unknown facing.\n", prim1_index);
     }
         
     if (sil->primitive_facings[prim2_index] == XG_PRIMITIVE_FACING_FRONT)
     {
-        XG_DEBUGPRINT("\t\t\tRight face (%d) is front facing.\n", prim2_index);
+        XG_DEBUGPRINT("\t\t\tRight face (%u) is front facing.\n", prim2_index);
     }
     else if (sil->primitive_facings[prim2_index] == XG_PRIMITIVE_FACING_BACK)
     {
-        XG_DEBUGPRINT("\t\t\tRight face (%d) is back facing.\n", prim2_index);
+        XG_DEBUGPRINT("\t\t\tRight face (%u) is back facing.\n", prim2_index);
     }
     else
     {
-        XG_DEBUGPRINT("\t\t\tRight face (%d) is unknown facing.\n", prim2_index);
+        XG_DEBUGPRINT("\t\t\tRight face (%u) is unknown facing.\n", prim2_index);
     }
     
     /* Now check the front or back facingness of the two primitives.
@@ -1142,13 +1154,13 @@ static unsigned int edge_visibility(const XGSilhouette *sil, unsigned int half_e
     {
         /* One primitive is front facing and one is back facing;
          * Edge lies on the silhouette. */
-        XG_DEBUGPRINT("\t\tHalf edge %d is on the silhouette.\n", half_edge_index);
+        XG_DEBUGPRINT("\t\tHalf edge %u is on the silhouette.\n", half_edge_index);
         return XG_EDGE_VISIBILITY_SILHOUETTE;
     };
     
     /* Both primitives were front facing or both were front facing.
      * Edge does not lie on silhouette. */
-    XG_DEBUGPRINT("\t\tHalf edge %d is not on the silhouette.\n", half_edge_index);
+    XG_DEBUGPRINT("\t\tHalf edge %u is not on the silhouette.\n", half_edge_index);
     return XG_EDGE_VISIBILITY_NOT_SILHOUETTE;
 }
 
@@ -1197,7 +1209,7 @@ static void update_visible_edges(XGSilhouette *sil)
       remember which edges have been checked to prevent rechecking the same edge.
       (precompute the normals of each triangle and store these in the XGSilhouette).
     */
-    XG_DEBUGPRINT("iterating over %d nodes in visible nodes list\n", sil->visible_nodes->length);
+    XG_DEBUGPRINT("iterating over %u nodes in visible nodes list\n", sil->visible_nodes->length);
     
     /* iterate over each node in the visible_nodes */
     for (node_iterator = sil->visible_nodes->first ; node_iterator ; node_iterator = node_iterator->next)
@@ -1211,7 +1223,7 @@ static void update_visible_edges(XGSilhouette *sil)
         /* get current node's index */
         node_index = node_iterator->item;
 
-        XG_DEBUGPRINT("\tat node %d.\n", node_index);
+        XG_DEBUGPRINT("\tat node %u.\n", node_index);
 
         /* get pointer to current node */
         node = &sil->creator->merge_tree->nodes[ node_index ];
@@ -1234,13 +1246,13 @@ static void update_visible_edges(XGSilhouette *sil)
             /* get the index of the current half edge's opposite */
             half_edge_opposite_index = sil->creator->fine_topology->half_edges[ half_edge_index ].opposite;
 
-            XG_DEBUGPRINT("\t\tadjacent to half edges %d and %d.\n", half_edge_index, half_edge_opposite_index);
+            XG_DEBUGPRINT("\t\tadjacent to half edges %u and %u.\n", half_edge_index, half_edge_opposite_index);
             
             /* if we don't already know the visibility of this edge,
              * compute it now. */
             if (sil->half_edge_visibilities[ half_edge_index ] == XG_EDGE_VISIBILITY_UNKNOWN)
             {
-                XG_DEBUGPRINT("\t\tvisibility of edge %d is unknown, testing...\n", half_edge_index);
+                XG_DEBUGPRINT("\t\tvisibility of edge %u is unknown, testing...\n", half_edge_index);
                 
                 /* increment the edge visit counter */
                 ++ edge_visit_count;
@@ -1266,10 +1278,10 @@ static void update_visible_edges(XGSilhouette *sil)
         }
     }
     
-    XG_DEBUGPRINT("finished examining visible nodes. Visible edges list contains %d edges.\n",
+    XG_DEBUGPRINT("finished examining visible nodes. Visible edges list contains %u edges.\n",
 		  sil->visible_edges->length);
     
-    XG_DEBUGPRINT("tested %d of %d half edges (%.2f%%)\n",
+    XG_DEBUGPRINT("tested %u of %u half edges (%.2f%%)\n",
 		  edge_visit_count,
 		  sil->num_half_edges,
 		  ((float)edge_visit_count / (float)sil->num_half_edges * 100.0f) );

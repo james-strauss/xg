@@ -203,6 +203,12 @@ XGLod* xg_model_get_lowest_LOD(XGModel* model)
     /* init the list positions */    
     lod->size_list_positions = model->merge_tree->num_nodes;
     lod->list_positions = (XGListLink**) CL_MALLOC(lod->size_list_positions * sizeof(XGListLink*));
+    if (!lod->list_positions)
+    {
+	/* Batch D2: report the partially built LOD instead of writing through NULL */
+	CL_ERROR("xg_model_get_LOD() : ERROR : allocation failed - partial LOD returned\n");
+	return lod;
+    }
     for (i = 0 ; i < model->merge_tree->num_nodes ; i++)
     {
 	lod->list_positions[i] = 0;
@@ -219,7 +225,13 @@ XGLod* xg_model_get_lowest_LOD(XGModel* model)
     
     /* init the node states */    
     lod->size_node_states = model->merge_tree->num_nodes;
-    lod->node_states = (unsigned int*) CL_MALLOC(lod->size_node_states * sizeof(unsigned int));    
+    lod->node_states = (unsigned int*) CL_MALLOC(lod->size_node_states * sizeof(unsigned int));
+    if (!lod->node_states)
+    {
+	/* Batch D2: report the partially built LOD instead of writing through NULL */
+	CL_ERROR("xg_model_get_LOD() : ERROR : allocation failed - partial LOD returned\n");
+	return lod;
+    }    
     for (i = 0 ; i < lod->size_node_states ; i++)
     {
    	lod->node_states[i] = XG_NODE_STATE_COLLAPSE;
@@ -227,7 +239,13 @@ XGLod* xg_model_get_lowest_LOD(XGModel* model)
 
     /* init the node ops */    
     lod->size_node_ops = model->merge_tree->num_nodes;
-    lod->node_ops = (unsigned int*) CL_MALLOC(lod->size_node_ops * sizeof(unsigned int));    
+    lod->node_ops = (unsigned int*) CL_MALLOC(lod->size_node_ops * sizeof(unsigned int));
+    if (!lod->node_ops)
+    {
+	/* Batch D2: report the partially built LOD instead of writing through NULL */
+	CL_ERROR("xg_model_get_LOD() : ERROR : allocation failed - partial LOD returned\n");
+	return lod;
+    }    
     for (i = 0 ; i < lod->size_node_ops ; i++)
     {
    	lod->node_ops[i] = XG_OP_UNKNOWN;
@@ -235,7 +253,13 @@ XGLod* xg_model_get_lowest_LOD(XGModel* model)
 
     /* init the node visibilities */    
     lod->size_node_visibilities = model->merge_tree->num_nodes;
-    lod->node_visibilities = (unsigned int*) CL_MALLOC(lod->size_node_visibilities * sizeof(unsigned int));    
+    lod->node_visibilities = (unsigned int*) CL_MALLOC(lod->size_node_visibilities * sizeof(unsigned int));
+    if (!lod->node_visibilities)
+    {
+	/* Batch D2: report the partially built LOD instead of writing through NULL */
+	CL_ERROR("xg_model_get_LOD() : ERROR : allocation failed - partial LOD returned\n");
+	return lod;
+    }    
     for (i = 0 ; i < lod->size_node_visibilities ; i++)
     {
   	lod->node_visibilities[i] = XG_VIS_UNKNOWN;
@@ -244,6 +268,12 @@ XGLod* xg_model_get_lowest_LOD(XGModel* model)
     /* init active_polygons */
     lod->size_active_polygons = model->coarse_topology->mesh->primitivesets[0]->num_indices / 3;
     lod->active_polygons = (bool **) CL_MALLOC(sizeof(bool*));
+    if (!lod->active_polygons)
+    {
+	/* Batch D2: report the partially built LOD instead of writing through NULL */
+	CL_ERROR("xg_model_get_LOD() : ERROR : allocation failed - partial LOD returned\n");
+	return lod;
+    }
     lod->active_polygons[0] = (bool *) CL_MALLOC(lod->size_active_polygons * sizeof(bool));
     for (i = 0 ; i < lod->size_active_polygons ; i++)
     {
@@ -252,6 +282,11 @@ XGLod* xg_model_get_lowest_LOD(XGModel* model)
     
     /* set active_polygons */
     active_polygons = xg_topology_get_active_polygons(model->coarse_topology);
+    if (!active_polygons)
+    {
+	CL_ERROR("xg_model_get_LOD() : ERROR : could not collect active polygons\n");
+	return lod;
+    }
     
     for (iterator = active_polygons->first ; iterator ; iterator = iterator->next)
     {
@@ -291,6 +326,12 @@ XGLod* xg_model_get_highest_LOD(XGModel* model)
     /* init the list positions */    
     lod->size_list_positions = model->merge_tree->num_nodes;
     lod->list_positions = (XGListLink**) CL_MALLOC(lod->size_list_positions * sizeof(XGListLink*));
+    if (!lod->list_positions)
+    {
+	/* Batch D2: report the partially built LOD instead of writing through NULL */
+	CL_ERROR("xg_model_get_LOD() : ERROR : allocation failed - partial LOD returned\n");
+	return lod;
+    }
     for (i = 0 ; i < model->merge_tree->num_nodes ; i++)
     {
 	lod->list_positions[i] = 0;
@@ -308,7 +349,13 @@ XGLod* xg_model_get_highest_LOD(XGModel* model)
     
     /* init the node states */    
     lod->size_node_states = model->merge_tree->num_nodes;
-    lod->node_states = (unsigned int*) CL_MALLOC(lod->size_node_states * sizeof(unsigned int));    
+    lod->node_states = (unsigned int*) CL_MALLOC(lod->size_node_states * sizeof(unsigned int));
+    if (!lod->node_states)
+    {
+	/* Batch D2: report the partially built LOD instead of writing through NULL */
+	CL_ERROR("xg_model_get_LOD() : ERROR : allocation failed - partial LOD returned\n");
+	return lod;
+    }    
     
     /* set the node_states - the leaves are active, others are split */
     for (i = 0 ; i < model->merge_tree->num_nodes ; i++)
@@ -325,7 +372,13 @@ XGLod* xg_model_get_highest_LOD(XGModel* model)
     
     /* init the node ops */    
     lod->size_node_ops = model->merge_tree->num_nodes;
-    lod->node_ops = (unsigned int*) CL_MALLOC(lod->size_node_ops * sizeof(unsigned int));    
+    lod->node_ops = (unsigned int*) CL_MALLOC(lod->size_node_ops * sizeof(unsigned int));
+    if (!lod->node_ops)
+    {
+	/* Batch D2: report the partially built LOD instead of writing through NULL */
+	CL_ERROR("xg_model_get_LOD() : ERROR : allocation failed - partial LOD returned\n");
+	return lod;
+    }    
 
     /* set the node_ops - all are unknown */
     for (i = 0 ; i < model->merge_tree->num_nodes ; i++)
@@ -335,7 +388,13 @@ XGLod* xg_model_get_highest_LOD(XGModel* model)
 
     /* init the node visibilities */    
     lod->size_node_visibilities = model->merge_tree->num_nodes;
-    lod->node_visibilities = (unsigned int*) CL_MALLOC(lod->size_node_visibilities * sizeof(unsigned int));    
+    lod->node_visibilities = (unsigned int*) CL_MALLOC(lod->size_node_visibilities * sizeof(unsigned int));
+    if (!lod->node_visibilities)
+    {
+	/* Batch D2: report the partially built LOD instead of writing through NULL */
+	CL_ERROR("xg_model_get_LOD() : ERROR : allocation failed - partial LOD returned\n");
+	return lod;
+    }    
 
     /* set the node_visibilities - all are unknown */
     for (i = 0 ; i < model->merge_tree->num_nodes ; i++)
@@ -346,6 +405,12 @@ XGLod* xg_model_get_highest_LOD(XGModel* model)
     /* init and set active_polygons - all polygons are active */
     lod->size_active_polygons = model->fine_topology->mesh->primitivesets[0]->num_indices / 3;
     lod->active_polygons = (bool **) CL_MALLOC(sizeof(bool*));
+    if (!lod->active_polygons)
+    {
+	/* Batch D2: report the partially built LOD instead of writing through NULL */
+	CL_ERROR("xg_model_get_LOD() : ERROR : allocation failed - partial LOD returned\n");
+	return lod;
+    }
     lod->active_polygons[0] = (bool *) CL_MALLOC(lod->size_active_polygons * sizeof(bool));
     for (i = 0 ; i < lod->size_active_polygons ; i++)
     {

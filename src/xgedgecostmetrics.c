@@ -410,6 +410,14 @@ float xg_topology_cost_edge_triangle_quality(const XGTopology* topology, const X
     */
     pre_collapse_quality = (float*) CL_MALLOC(num_collapse_triangles * sizeof(float));
     post_collapse_quality = (float*) CL_MALLOC(num_collapse_triangles * sizeof(float));
+    if (!pre_collapse_quality || !post_collapse_quality)
+    {
+	/* Batch D2: report the quality as maximally expensive */
+	CL_ERROR("xg_topology_cost_edge_triangle_quality() : ERROR : out of memory\n");
+	free(pre_collapse_quality);
+	free(post_collapse_quality);
+	return XG_MAX_EDGE_COST;
+    }
     
     i = 0;
     for (iterator = adjacent_polygons->first ; iterator ; iterator = iterator->next)

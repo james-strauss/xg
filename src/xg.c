@@ -186,9 +186,6 @@ float triangle_quality(CLvertex* v0, CLvertex* v1, CLvertex* v2)
 	(b_length + c_length - a_length) *
 	(c_length + a_length - b_length);
     
-#if 0
-    printf("lengths = %f\n", lengths);
-#endif
 
     if (flt_equals(lengths,0.0f))
     {
@@ -199,9 +196,6 @@ float triangle_quality(CLvertex* v0, CLvertex* v1, CLvertex* v2)
 	area = sqrt(lengths) / 4.0f;
     }
 
-#if 0
-    printf("area = %f\n", area);
-#endif
 
     /*
       calculate the of the triangle quality

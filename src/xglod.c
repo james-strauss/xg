@@ -1806,19 +1806,9 @@ static unsigned int split_nodes_list(XGLod* lod, XGList* split_nodes, XGInstrume
 			    split_node->collapsed_edge_index);
 		}
 		
-#if 0
-		/* debug */
-		xg_list_print(split_nodes);
-		printf("\n");
-#endif
 
 		xg_list_add_item_before(split_nodes, iterator, dependent_node);
 
-#if 0
-		/* debug */
-		xg_list_print(split_nodes);
-		printf("\n");
-#endif	
 		
 		iterator = iterator->prev;
 

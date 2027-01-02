@@ -509,9 +509,14 @@ yields NULL-store segfaults instead of diagnostics.
    over-clear documented as inherent to the per-node design). slod probe extended:
    `_all` => xg_lod_test PASS, `_visible` clears exactly the split&&invisible claims,
    `_visible`->_all round-trip consistent - all PASS on rle + wrinklehi incl. ASAN.
-   *Commented-out live blocks:* understated - it is ~50 `#if 0` regions library-wide
-   (xgmerge_tree_build 15, xgedgecostmetrics 9, xgtopology 8...); triage is a
-   separate follow-up commit.
+   *Commented-out live blocks:* understated - it was ~50 `#if 0` regions library-wide
+   (46 found). Triage done same session: since `#if 0` content never compiles,
+   deletion is behaviour-preserving by construction; **28 debug-tracing fossil
+   regions (~200 lines of printf/CL_PRINTF clusters) deleted** - git history keeps
+   them; **18 alternative-implementation regions kept and each marked**
+   `D9 triage session 22: deliberately dormant` (including the documented
+   bottom-up `xg_model_get_LOD` branch, whose two halves were nearly separated by
+   the sweep - restored). D9 is now fully closed.
 10. **Never-called pieces:** `XGShadowVolume` is fully implemented but **no library code
     calls it** (demos only); `coarse_topology` is copied around but unused after build;
     `xgview_lod.c` projected-window helpers unused.

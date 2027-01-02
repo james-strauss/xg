@@ -174,22 +174,9 @@ int xg_shadow_volume_intersect_sphere(const XGShadowVolume* volume, const CLUsph
     temp_cone_angle =   CL_DEG2RAD(temp_cone.half_angle);
     volume_cone_angle = CL_DEG2RAD(volume->cone.half_angle);
     
-#if 0
-    /* debug */
-    printf("angle %f (%fdeg)\n", angle, CL_RAD2DEG(angle));
-    /* end debug */
-#endif
     
     if (angle > (volume_cone_angle + temp_cone_angle))
     {
-#if 0
-	/* debug */
-	printf("angle %f > (volume half angle %f + temp cone half angle %f) \n",
-	       angle,
-	       volume_cone_angle,
-	       temp_cone_angle);
-	/* end debug */
-#endif
 	
 	return XG_SHADOW_OUT;
     }
@@ -202,13 +189,6 @@ int xg_shadow_volume_intersect_sphere(const XGShadowVolume* volume, const CLUsph
 	}
     }
     
-#if 0
-    /* debug */
-    printf("angle + temp cone angle %f ... volume half angle %f\n",
-	   angle + temp_cone_angle,
-	   volume_cone_angle);
-    /* end debug */
-#endif    
 
     return XG_SHADOW_SPAN;
 }

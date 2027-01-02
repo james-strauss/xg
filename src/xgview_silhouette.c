@@ -84,7 +84,7 @@ static unsigned int xg_view_silhouette_node_visibility(XGLod* lod, unsigned int 
 */
 static void xg_view_silhouette_render(void)
 {
-#if 0
+#if 0	/* D9 triage session 22: deliberately dormant 2007 code; git history holds it */
     glPushMatrix();
 
     glTranslatef(view_cone.origin.x, view_cone.origin.y, view_cone.origin.z);

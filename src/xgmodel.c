@@ -472,7 +472,8 @@ XGLod* xg_model_get_LOD( XGModel* model, unsigned int level )
      * verification gate, so bottom-up would add no detail there anyway.
      * Enabling it properly means fixing the 3000 hack and giving the
      * boundary-region merge-tree builder splits worth performing. */
-#if 0
+#if 0  /* D9 triage session 22: deliberately dormant - first half of the
+	  documented bottom-up branch below */
     if ( level - min_level > max_level - level )
 #endif
 
@@ -489,7 +490,7 @@ XGLod* xg_model_get_LOD( XGModel* model, unsigned int level )
 	} 
     }
 
-#if 0
+#if 0	/* D9 triage session 22: deliberately dormant 2007 code; git history holds it */
     else
     {
         /* start with lowest LOD */

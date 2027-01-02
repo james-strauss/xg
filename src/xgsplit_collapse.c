@@ -424,16 +424,6 @@ static bool split_edge_topology(XGTopology* topology, const XGNode* node)
 	return false;
     }
 
-#if 0    
-    /* debug */
-    printf("%s() : next walk from ceo_index edge %u (ce_index %u) : ",
-	   __FUNCTION__,
-	   ceo_index,
-	   ce_index);
-    xg_list_print(walk_list);
-    printf("\n");
-    /* end debug */
-#endif
 
     /*
       for all edges in the list (except the collapsed_edge's opposite), if
@@ -445,22 +435,13 @@ static bool split_edge_topology(XGTopology* topology, const XGNode* node)
 	
 	if (half_edges[walk_index].end_vertex == old_end && walk_index != ce_index)
 	{
-#if 0
-	    /* debug */
-	    printf("%s() : edge %u .end vertex was %u changed to %u\n",
-		   __FUNCTION__,
-		   walk_index,
-		   half_edges[walk_index].end_vertex,
-		   new_end);
-	    /* end debug */
-#endif    
 	    half_edges[walk_index].end_vertex = new_end;
 	}
     }
     
     xg_list_delete(walk_list);
     
-#if 0
+#if 0	/* D9 triage session 22: deliberately dormant 2007 code; git history holds it */
     /* topology - all edges incident on split_vertex, and between and including triangles A and C, that end at vertex, now updated to end at collapsed_vertex */
     walk_record = NULL;
     look_edge = half_edges[ce_index].opposite;
@@ -485,7 +466,7 @@ static bool split_edge_topology(XGTopology* topology, const XGNode* node)
     }
 #endif    
 
-#if 0
+#if 0	/* D9 triage session 22: deliberately dormant 2007 code; git history holds it */
     /**************************************************************************************************/
 
     /* 

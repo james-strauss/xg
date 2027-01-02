@@ -368,11 +368,6 @@ float xg_topology_cost_edge_triangle_quality(const XGTopology* topology, const X
     end_vertex = topology->half_edges[edge_index].end_vertex;
     start_vertex = topology->half_edges[topology->half_edges[edge_index].opposite].end_vertex;
 
-#if 0
-    CL_PRINTF("pre collapse (%u -> %u)\n",
-	      start_vertex,
-	      end_vertex);
-#endif
     
     /*
       create a list of the vertices adjacent to the vertex that will
@@ -380,11 +375,6 @@ float xg_topology_cost_edge_triangle_quality(const XGTopology* topology, const X
     */
     adjacent_polygons = xg_topology_edge_get_adjacent_polygons_non_incident(topology, edge_index);
     
-#if 0
-    CL_PRINTF("polygons adjacent to edge %u : ", edge_index);
-    xg_list_print(adjacent_polygons);
-    printf("\n");
-#endif
 
     /*
       if two or fewer verts are adjacent to edge start, no triangles exist that may
@@ -426,21 +416,11 @@ float xg_topology_cost_edge_triangle_quality(const XGTopology* topology, const X
 	v1_index = topology->mesh->primitivesets[0]->indices[3 * iterator->item + 1];
 	v2_index = topology->mesh->primitivesets[0]->indices[3 * iterator->item + 2];
 
-#if 0
-	CL_PRINTF("pre : compute quality of triangle %u, %u->%u->%u\n",
-		  iterator->item,
-		  v0_index,
-		  v1_index,
-		  v2_index);
-#endif
 	
 	pre_collapse_quality[i] = triangle_quality(&topology->mesh->vertices[v0_index],
 						   &topology->mesh->vertices[v1_index],
 						   &topology->mesh->vertices[v2_index]);
 
-#if 0
-	printf("pre_collapse_quality[%u] = %f\n", i, pre_collapse_quality[i]);
-#endif
 
 	/* update the triangle */
 	if (v0_index == start_vertex)
@@ -459,21 +439,11 @@ float xg_topology_cost_edge_triangle_quality(const XGTopology* topology, const X
 	    v2_index = end_vertex;
 	}
 
-#if 0
-	CL_PRINTF("post : compute quality of triangle %u, %u->%u->%u\n",
-		  iterator->item,
-		  v0_index,
-		  v1_index,
-		  v2_index);
-#endif
 
 	post_collapse_quality[i] = triangle_quality(&topology->mesh->vertices[v0_index],
 						    &topology->mesh->vertices[v1_index],
 						    &topology->mesh->vertices[v2_index]);
 	
-#if 0
-	printf("post_collapse_quality[%u] = %f\n", i, post_collapse_quality[i]);
-#endif
 
 	i++;
     }
@@ -503,7 +473,7 @@ float xg_topology_cost_edge_triangle_quality(const XGTopology* topology, const X
     }
 #endif
 
-#if 0
+#if 0	/* D9 triage session 22: deliberately dormant 2007 code; git history holds it */
     if (result_cost <= 0.0f)
     {
 	printf("num_collapse_triangles = %u\n", num_collapse_triangles);
@@ -669,10 +639,6 @@ void xg_topology_cost_edges_list(XGTopology* topology, const XGMergeTree* mt, un
     
     //CL_FUNCENTRY();
 
-#if 0
-    xg_list_print(list);
-    printf("\n");
-#endif
 
     /* pick metric */
     cost_edge = pick_metric(cost_metric_type);
@@ -696,12 +662,6 @@ void xg_topology_cost_edges_list(XGTopology* topology, const XGMergeTree* mt, un
 	    if (!flt_equals(new_cost, topology->half_edges[iterator->item].cost))
 	    {
 		
-#if 0
-		printf("edge %u cost updated, old = %f, new = %f\n",
-		       iterator->item,
-		       topology->half_edges[iterator->item].cost,
-		       new_cost);
-#endif
 		
 		/* remove old cost from rb tree */
 		if (topology->half_edges[iterator->item].rb_tree_ptr)
@@ -779,12 +739,6 @@ void xg_topology_cost_edges_list_debug(XGTopology* topology, const XGMergeTree* 
 		}
 #endif
 	
-#if 0
-		printf("edge %u cost updated, old = %f, new = %f\n",
-		       i,
-		       topology->half_edges[i].cost,
-		       new_cost);
-#endif
 
 		/* remove old cost from rb tree */
 		if (topology->half_edges[i].rb_tree_ptr)

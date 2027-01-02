@@ -387,7 +387,7 @@ static unsigned int rbtree_remove_region(rb_red_blk_tree* rb_tree, const XGTopol
     return region_removed_count;
 }
 
-#if 0
+#if 0	/* D9 triage session 22: deliberately dormant 2007 code; git history holds it */
 /*! 
   \brief
 
@@ -1006,7 +1006,7 @@ static void create_superroot(const XGMergeTree* mt)
 	child_index = iterator->item;
 	
 	/* update the depth of the superroot, if necessary */
-#if 0
+#if 0	/* D9 triage session 22: deliberately dormant 2007 code; git history holds it */
 	mt->superroot->depth = CL_MAX(mt->superroot->depth, mt->nodes[child_index].depth + 1);
 #else
 
@@ -1531,18 +1531,6 @@ bool xg_merge_tree_build(XGModel* xgmodel, CLmodel* clmodel, unsigned int cost_m
 			      entry_count);
 		query_count++;
 
-#if 0		
-		/*
-		  check if both result and result_opposite are boundaries
-		*/
-		if (half_edges[result].boundary && half_edges[result_opposite].boundary)
-		{
-		    XG_DEBUGPRINT("INVALID : result(%u) and result_opposite(%u) both boundaries\n",
-				  result,
-				  result_opposite);
-		    double_boundary_test = true;
-		}
-#endif
 
 #if 1
 		/*
@@ -1555,7 +1543,7 @@ bool xg_merge_tree_build(XGModel* xgmodel, CLmodel* clmodel, unsigned int cost_m
 		}
 #endif
 
-#if 0
+#if 0	/* D9 triage session 22: deliberately dormant 2007 code; git history holds it */
 		/*
 		  check to make sure that when the collapse is done there
 		  arent any folovers
@@ -1567,7 +1555,7 @@ bool xg_merge_tree_build(XGModel* xgmodel, CLmodel* clmodel, unsigned int cost_m
 		}
 #endif
 		
-#if 0
+#if 0	/* D9 triage session 22: deliberately dormant 2007 code; git history holds it */
 		/*
 		  check to make sure that when the collapse is done there
 		  arent any tecc edges
@@ -1609,7 +1597,7 @@ bool xg_merge_tree_build(XGModel* xgmodel, CLmodel* clmodel, unsigned int cost_m
 		    total_removed_count++;;
 		}
 
-#if 0
+#if 0	/* D9 triage session 22: deliberately dormant 2007 code; git history holds it */
 		XG_DEBUGPRINT("edge %u INVALID, removed edge and opposite %u (total_removed = %u)\n",
 			      result,
 			      result_opposite,
@@ -1772,7 +1760,7 @@ bool xg_merge_tree_build(XGModel* xgmodel, CLmodel* clmodel, unsigned int cost_m
     build_intralink(xgmodel->merge_tree);
 
 
-#if 0
+#if 0	/* D9 triage session 22: deliberately dormant 2007 code; git history holds it */
     /*
       output edge costs
     */
@@ -1796,7 +1784,7 @@ bool xg_merge_tree_build(XGModel* xgmodel, CLmodel* clmodel, unsigned int cost_m
     }
 #endif
 
-#if 0
+#if 0	/* D9 triage session 22: deliberately dormant 2007 code; git history holds it */
     /* edge cost stats */
     {
 	unsigned int     j;
@@ -2130,14 +2118,6 @@ bool xg_merge_tree_build_single_pass(XGModel* xgmodel, CLmodel* clmodel, unsigne
 	    result = ( (XGHalfEdge*) (rbTreeLowestQuery(rb_tree)->info) ) - half_edges;
 	    result_opposite = half_edges[result].opposite;
 	    
-#if 0
-	    CL_PRINTF("edge %u (opp. %u) lowest in rb-tree, cost %.3f, %u of %u edges remain\n",
-		      result,
- 		      result_opposite,
-		      half_edges[result].cost,
-		      (entry_count - total_removed_count),
-		      entry_count);
-#endif
 
 	    query_count++;
 
@@ -2184,16 +2164,11 @@ bool xg_merge_tree_build_single_pass(XGModel* xgmodel, CLmodel* clmodel, unsigne
 	    */
 	    if (double_boundary_test || tecc_edge_test || foldover_collapse_test || tecc_collapse_test)
 	    {
-#if 0
-		CL_PRINTF("edge %u INVALID, node %u\n",
-			  result,
-			  node_count);
-#endif
 		
 		/* not a good edge */
 		good_edge = false;
 
-#if 0
+#if 0	/* D9 triage session 22: deliberately dormant 2007 code; git history holds it */
 		/* add edge and opposite back to rb tree with with max cost */
 		printf("edge %u cost changed, old = %f, new = %f\n",
 		       result,
@@ -2400,14 +2375,6 @@ bool xg_merge_tree_build_single_pass(XGModel* xgmodel, CLmodel* clmodel, unsigne
 	{
 	    cumulative_cost += edge_costs[i];
 	    printf("%u %f %f \n", i, edge_costs[i], cumulative_cost);
-#if 0
-	    printf("%u %f %u %f %f\n",
-		   i,
-		   (float) i / (float) (total_merge_count - 1) * 100.0f,
-		   edge_teccs[i],
-		   (float) edge_teccs[i] / (float) edge_uncollapsed_edges[i] * 100.0f,
-		   (float) edge_teccs[i] / (float) original_edge_count * 100.0f); 
-#endif
 	}
     }
 #endif

@@ -1386,12 +1386,6 @@ XGList* xg_topology_edge_extended_region(const XGTopology* topology, unsigned in
     /* free adjacent edges */
     xg_list_delete(adjacent_edges);
 
-#if 0
-    /* debug */
-    xg_list_print(region);
-    printf("\n");
-    /* end debug */
-#endif
 
     return region;
 }
@@ -1775,7 +1769,7 @@ unsigned int xg_topology_count_TECC_edges(const XGTopology* topology)
     return tecc_count;
 }
 
-#if 0
+#if 0	/* D9 triage session 22: deliberately dormant 2007 code; git history holds it */
 /*!
   \brief Calculates the length of each edge in the topology that is not yet
   collapsed.
@@ -1865,7 +1859,7 @@ void xg_topology_cost_edges(XGTopology* topology)
 }
 #endif
 
-#if 0
+#if 0	/* D9 triage session 22: deliberately dormant 2007 code; git history holds it */
 /*!
   \brief Calculates the error cost of collapsing each edge in the topology
   that is not yet collapsed
@@ -2150,7 +2144,7 @@ bool xg_topology_edge_test_TECC(const XGTopology* topology, unsigned int edge_in
 	return true;
     }
     
-#if 0
+#if 0	/* D9 triage session 22: deliberately dormant 2007 code; git history holds it */
     /* checks if edges next opposite and previous opposite are both boundries */
     if (half_edges[half_edges[half_edges[edge_index].next].opposite].boundary && half_edges[half_edges[half_edges[edge_index].previous].opposite].boundary)
     {
@@ -2254,12 +2248,6 @@ bool xg_topology_edge_test_foldover_collapse(const XGTopology* topology, unsigne
 	assert(iterator);
 	assert(iterator->next);
 	
-#if 0
-	CL_PRINTF("compute normal of %u->%u->%u\n",
-	       iterator->item,
-	       start_vertex,
-	       xg_list_item_data(iterator->next));
-#endif
 
 	cluSetNormalTriangle(pre_collapse_polynorms + i,
 			     &topology->mesh->vertices[iterator->item],
@@ -2268,12 +2256,6 @@ bool xg_topology_edge_test_foldover_collapse(const XGTopology* topology, unsigne
 	i++;
     }
     
-#if 0
-    CL_PRINTF("compute normal of %u->%u->%u\n",
-	   iterator->item,
-	   start_vertex,
-	   xg_list_item_data(adjacent_vertices));
-#endif
 
     cluSetNormalTriangle(pre_collapse_polynorms + i,
 			 &topology->mesh->vertices[iterator->item],
@@ -2402,7 +2384,7 @@ bool xg_topology_edge_test_TECC_collapse(XGTopology* topology, unsigned int edge
     dummy_node.collapsed_vertex_index = start_vertex;
     dummy_node.collapsed_edge_index = edge;
 
-#if 0
+#if 0	/* D9 triage session 22: deliberately dormant 2007 code; git history holds it */
     /* perform the edge collapse on the topology */
     collapse_edge_topology(topology, &dummy_node);
     

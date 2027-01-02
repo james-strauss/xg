@@ -748,7 +748,7 @@ bool xg_list_contains(const XGList* list, unsigned int item)
     return result;
 }
 
-#if 0
+#if 0	/* D9 triage session 22: deliberately dormant 2007 code; git history holds it */
 /*!
   \brief Inserts a given item into a list before another.
 

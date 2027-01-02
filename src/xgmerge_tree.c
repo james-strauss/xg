@@ -888,21 +888,11 @@ bool xg_merge_tree_test_hierarchy(const XGMergeTree* mt)
 */
 void xg_merge_tree_generation_n_children(const XGMergeTree* mt, const unsigned int base_node, const unsigned int num_generations, XGList* result)
 {
-#if 0
-    printf("%s() : %u, %u\n", __FUNCTION__, base_node, num_generations);
-#endif
 
     if (num_generations == 0)
     {
 	xg_list_add_item_end(result, base_node);
 	
-#if 0
-	/* debug */
-	printf("added %u\n", base_node);
-	xg_list_print(result);
-	printf("\n");
-	/* debug end */
-#endif
     }
     else
     {

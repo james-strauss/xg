@@ -224,7 +224,7 @@ bool xg_topology_print(const XGTopology* topology)
 
   \return True, if the print preforms correctly, false otherwise.
 */
-bool xg_topology_print_edges(const XGTopology* topology, XGList* list)
+bool xg_topology_print_edge_list(const XGTopology* topology, XGList* list)
 {
     XGListLink* iterator;
     

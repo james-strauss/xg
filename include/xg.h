@@ -481,13 +481,15 @@ void                 xg_topology_delete(XGTopology* topology);
 XGTopology*          xg_topology_copy(XGTopology* dest, const XGTopology* src);
 XGTopology*          xg_topology_default(XGTopology* topology);
 void                 xg_topology_write(const XGTopology* src, FILE* file);
-/* xg_topology_write_region_dot_file() declaration removed session 21:
-   declared since 2007, never defined anywhere (C5 residue). */
+/* xg_topology_write_region_dot_file() declaration removed session 21 (C5
+   residue). D8 correction session 22: a dot-file dumper DID exist all
+   along under the name xg_topology_print_region_dot_file() (declared now). */
 void                 xg_topology_read(XGTopology* dest, FILE* file);
 bool                 xg_topology_print(const XGTopology* topology);
 bool                 xg_topology_print_region(const XGTopology* topology, unsigned int edge_index);
 bool                 xg_topology_print_uncollapsed_edges(const XGTopology* topology);
-bool                 xg_topology_print_edge_list(const XGTopology* topology, const XGList* list);
+bool                 xg_topology_print_edge_list(const XGTopology* topology, XGList* list);
+bool                 xg_topology_print_region_dot_file(const XGTopology* topology, unsigned int edge_index, char* filename);
 
 bool                 xg_topology_equal(const XGTopology* topology0, const XGTopology* topology1);
 bool                 xg_topology_build(XGModel* xgmodel, const CLmodel* clmodel);
@@ -522,8 +524,11 @@ bool                 xg_topology_edge_test_TECC(const XGTopology* topology, unsi
 unsigned int         xg_topology_edge_test_invalid_split(const XGTopology* topology, unsigned int edge_index);
 bool                 xg_topology_edge_test_foldover_collapse(const XGTopology* topology, unsigned int edge_index);
 bool                 xg_topology_edge_test_TECC_collapse(XGTopology* topology, unsigned int edge_index);
-bool                 xg_topology_edge_test_walk_next(const XGTopology* topology, unsigned int start_edge);
-bool                 xg_topology_edge_test_walk_prev(const XGTopology* topology, unsigned int start_edge);
+/* D8 (session 22): xg_topology_edge_test_walk_next/prev were declared since
+   2007 but never defined; the real circulation validators are the *_test
+   pair below. */
+bool                 xg_topology_walk_next_test(const XGTopology* topology, unsigned int start_edge);
+bool                 xg_topology_walk_prev_test(const XGTopology* topology, unsigned int start_edge);
 
 void                 xg_topology_edge_collapse(XGTopology* topology, const XGNode* node);
 bool                 xg_topology_edge_split(XGTopology* topology, const XGNode* node, const XGNode* child_node0, const XGNode* child_node1);
@@ -532,8 +537,9 @@ XGList*              xg_topology_edge_get_adjacent_vertices_start_vertex(const X
 									 unsigned int edge_index);
 XGList*              xg_topology_edge_get_adjacent_vertices_end_vertex(const XGTopology* topology,
 								       unsigned int edge_index);
-XGList*              xg_topology_edge_get_adjacent_polygons(const XGTopology* topology,
-							    unsigned int edge_index);
+/* D8 (session 22): the bare xg_topology_edge_get_adjacent_polygons() was
+   declared since 2007 but never defined; the two real variants answer
+   different questions and there is no canonical one to delegate to. */
 XGList*              xg_topology_edge_get_adjacent_polygons_non_incident(const XGTopology* topology,
 									 unsigned int edge_index);
 XGList*              xg_topology_get_active_polygons(const XGTopology* topology);
@@ -581,8 +587,11 @@ bool                 xg_lod_print_list_positions_summary(const XGLod* lod);
 bool                 xg_lod_print_summary(const XGLod* lod);
 bool                 xg_lod_print_active_nodes(const XGLod* lod);
 
-bool                 xg_lod_printUnstableActiveNodes(const XGLod* lod);
-bool                 xg_lod_printNumActivePolygons(const XGLod* lod);
+/* D8 (session 22): the camelCase printUnstableActiveNodes /
+   printNumActivePolygons were rename-drift ghosts; these are the real
+   implementations, declared at last. */
+bool                 xg_lod_print_active_nodes_unstable(const XGLod* lod);
+bool                 xg_lod_print_num_active_polygons(const XGLod* lod);
 
 bool                 xg_lod_equal(const XGLod* lod0, const XGLod* lod1);
 unsigned int         xg_lod_refine(XGLod* lod, const XGView* view, XGInstrumentation* ins);
@@ -601,7 +610,8 @@ bool                 xg_lod_test_node_visibilities(XGLod* lod, const XGView* vie
 bool                 xg_lod_test_deficit_surplus(XGLod* lod, const XGView* view, XGInstrumentation* ins);
 void                 xg_lod_test_describe_collapses(XGLod* lod, XGView* view, XGInstrumentation* ins);
 
-unsigned int         xg_lod_node_type(const XGLod* lod, unsigned int node_index);
+/* D8 (session 22): xg_lod_node_type() declared since 2007, never defined;
+   xg_lod_node_state() + xg_lod_node_op() below cover the concept. */
 unsigned int         xg_lod_node_op(const XGLod* lod, unsigned int node_index);
 unsigned int         xg_lod_node_state(const XGLod* lod, unsigned int node_index);
 bool                 xg_lod_node_is_active(const XGLod* lod, unsigned int node_index);

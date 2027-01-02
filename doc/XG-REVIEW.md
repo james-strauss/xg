@@ -461,17 +461,28 @@ yields NULL-store segfaults instead of diagnostics.
    (see the section naming the red-black tree implementation).
    **Still open:** `RBTreeInsert` leaks bookkeeping on duplicate-key insertion;
    `RBTreeSuccessor` can NULL-deref if called on a node with no successor.
-8. **Header/library drift — declared-but-undefined (call = link error):**
-   `xg_lod_node_type`, `xg_topology_edge_get_adjacent_polygons`,
-   `xg_topology_edge_test_walk_next/prev`, `xg_topology_print_edge_list`,
-   `xg_topology_write_region_dot_file`, `xg_lod_printNumActivePolygons`,
-   `xg_lod_printUnstableActiveNodes`, `xg_silhouette_get_mesh`,
-   `xg_silhouette_set_view_position/direction/half_angle`. Undeclared implementations
-   exist under renamed/camelCase names (`xgSilhouetteGetMesh` etc.,
-   `xg_lod_print_num_active_polygons`, `xg_topology_print_edges`,
-   `xg_topology_walk_next_test/prev_test`,
-   `xg_topology_edge_get_adjacent_polygons_start_vertex/_non_incident`); demos compile
-   only because they hand-declare externs.
+8. **Header/library drift — declared-but-undefined (call = link error).**
+   **RESOLVED (D8 sweep, session 22).** Final adjudication of the ghost list:
+   *DELETED* (never defined, no sensible delegate): `xg_lod_node_type` (state+op
+   pair covers the concept), bare `xg_topology_edge_get_adjacent_polygons` (the two
+   real variants answer different questions; no canonical to delegate to),
+   `xg_topology_edge_test_walk_next/prev` (the real circulation validators
+   `xg_topology_walk_next_test/prev_test` are now DECLARED under their true names).
+   *PROMOTED* (rename-drift: real snake_case implementations were defined but
+   undeclared; camelCase ghosts removed): `xg_lod_print_active_nodes_unstable`,
+   `xg_lod_print_num_active_polygons`.
+   *RENAMED* to close a perfect-signature match: `xg_topology_print_edges` (defined,
+   undeclared, zero callers) is now the declared `xg_topology_print_edge_list`.
+   *CORRECTIONS to this register's own claims:* `xg_topology_print_region_dot_file`
+   DID exist all along (the write_region_dot_file ghost had a live twin under
+   `print_...` - now declared); `xg_lod_print`, `xg_node_copy`, `xg_view_plane_setup`
+   were false ghosts (defined; scanner artifact); the `xg_view_render/rotate/scale/
+   translate/...` "undeclared public API" was a MISREAD - those are `XGView` struct
+   MEMBER names used through `view->xg_view_render()`, not drift; `xg_trace_enabled`
+   and `xg_list_first_difference` are static internals, not API. The camelCase
+   `xgSilhouette*` subset was already fixed in the Batch-1-era P4 pass.
+   No demo hand-declared externs for library functions remain (verified: none needed
+   after the promotions).
 9. **Duplicated code:** prim1/prim2 facingness blocks (C8), `xg_lod_node_collapse` vs
    `xg_lod_jump_collapse_candidate` (~200 near-duplicate lines), three
    `xg_topology_get_active_polygons*` variants, ~40-line commented-out live blocks in

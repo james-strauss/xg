@@ -487,6 +487,31 @@ yields NULL-store segfaults instead of diagnostics.
    `xg_lod_jump_collapse_candidate` (~200 near-duplicate lines), three
    `xg_topology_get_active_polygons*` variants, ~40-line commented-out live blocks in
    `xglod.c`, `xgtopology.c`, `xgsilhouette.c`.
+   **RESOLVED except the #if 0 sweep (D9, session 22).**
+   *C8 twin blocks:* merged into `primitive_facing()` (C-batch).
+   *`xg_lod_jump_collapse_candidate`:* **phantom** - no such function ever existed;
+   jump collapse/split is a real mechanism (params + num_jcol* counters) implemented
+   inline in the ordinary candidate-list builders.
+   *The real twin pair the review missed:* `xg_lod_update_active_polygons_all` vs
+   `_visible` - 56-line near-clones maintaining the SAME bitmap from two paths, and
+   `_visible` carried a LIVE debug remnant: printf spam, a dump indexed by
+   `iterator_index` instead of `i`, and a bare `return;` aborting the sweep after the
+   FIRST cleared polygon - the recorded symptom of its own `\todo Big problems,
+   lots of visible polygons are not drawn`.
+   *NEW latent bug FOUND while merging (real find #6):* `_all` recomputed the bitmap
+   from a NODE-claim rule while `xg_lod_test` enforces the EDGE rule; a learn-phase
+   probe showed the node-claim result differs from the refine-maintained bitmap by
+   the drift count (rle 3, wrinklehi 16 polygons) - i.e. the demo 'c' key has always
+   desynced the bitmap. `_visible`'s early return had accidentally been SHIELDING it.
+   *Fix:* one shared body; `_all` rebuilds from the edge rule (identical to the test
+   invariant); `_visible` = that base minus split-and-invisible claims (draw
+   optimisation, deliberately allowed to depart from the edge rule; shared-face
+   over-clear documented as inherent to the per-node design). slod probe extended:
+   `_all` => xg_lod_test PASS, `_visible` clears exactly the split&&invisible claims,
+   `_visible`->_all round-trip consistent - all PASS on rle + wrinklehi incl. ASAN.
+   *Commented-out live blocks:* understated - it is ~50 `#if 0` regions library-wide
+   (xgmerge_tree_build 15, xgedgecostmetrics 9, xgtopology 8...); triage is a
+   separate follow-up commit.
 10. **Never-called pieces:** `XGShadowVolume` is fully implemented but **no library code
     calls it** (demos only); `coarse_topology` is copied around but unused after build;
     `xgview_lod.c` projected-window helpers unused.

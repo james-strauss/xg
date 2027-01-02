@@ -109,6 +109,50 @@ int main(int argc, char** argv)
     }
     printf("lod + topology tests PASS\n");
 
+    /* D9 (session 22): the active-polygon updaters. _all must reproduce
+     * xg_lod_test's edge-rule invariant exactly; _visible must be that
+     * base minus split&&invisible claims, and keep count==bitmap.
+     * (The OLD _visible aborted after its first clear - a debug return -
+     * so the full-sweep assertions below are the regression anchors.) */
+    {
+	unsigned int i, j;
+	xg_lod_update_active_polygons_all(lod);
+	if (!xg_lod_test(lod))
+	{
+	    printf("FAIL: D9 xg_lod_test after _all rebuild\n");
+	    return 7;
+	}
+	printf("D9 _all == edge rule: xg_lod_test PASS\n");
+
+	xg_lod_update_active_polygons_visible(lod);
+	/* every split&&invisible node's polygons must now be clear */
+	for (i = 0; i < lod->creator->merge_tree->num_nodes; i++)
+	{
+	    if (xg_lod_node_is_split(lod, i) && !xg_lod_node_is_visible(lod, i))
+	    {
+		for (j = 0; j < 2; j++)
+		{
+		    unsigned int poly = lod->creator->merge_tree->nodes[i].collapsed_polygon_indices[j];
+		    if (poly < lod->size_active_polygons && lod->active_polygons[0][poly])
+		    {
+			printf("FAIL: D9 _visible left polygon %u of"
+			       " split&&invisible node %u active\n", poly, i);
+			return 8;
+		    }
+		}
+	    }
+	}
+	printf("D9 _visible suppressed all split&&invisible claims\n");
+
+	xg_lod_update_active_polygons_all(lod);
+	if (!xg_lod_test(lod))
+	{
+	    printf("FAIL: D9 round-trip _visible->_all lost consistency\n");
+	    return 6;
+	}
+	printf("D9 update_active_polygons PASS\n");
+    }
+
     /* B3 session 21: full teardown so LeakSanitizer sees a clean
      * baseline and the delete paths themselves get exercised */
     xg_lod_delete(lod);

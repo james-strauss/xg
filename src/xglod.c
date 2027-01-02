@@ -3725,114 +3725,99 @@ XGList* xg_lod_get_invisible_sequence(XGLod* lod, const XGView* view, unsigned i
 
   \todo Documentation.
 */
-void xg_lod_update_active_polygons_all(XGLod* lod)
+/* D9 (session 22): these two were near-byte-identical twins maintaining
+ * the SAME bitmap from two forked code paths, and _visible additionally
+ * carried a live debug remnant: unconditional printf spam, a debug dump
+ * indexed by iterator_index instead of i, and a bare return that aborted
+ * the sweep after the FIRST cleared polygon - the recorded symptom of its
+ * own "	odo Big problems, lots of visible polygons are not drawn".
+ * Both public entry points are now thin wrappers over one body; the only
+ * behavioural difference is visible_only. The debug remnant is removed
+ * (git history preserves it); the 	odo it caused is closed.
+ *
+ * Shared body: for every merge-tree node, its two collapsed polygons are
+ * active iff the node is split (and, with visible_only, also visible). */
+/* D9 (session 22): these two were near-byte-identical twins maintaining
+ * the SAME bitmap from two forked code paths, with two live defects:
+ *
+ *  1. The node-claim rule ("set each split node's polygons") was not the
+ *     invariant the rest of the library enforces. xg_lod_test() checks the
+ *     EDGE rule (polygon active iff some non-boundary uncollapsed half-edge
+ *     has it as left_face). Probe learn-phase on rle/wrinklehi: node-claim
+ *     differed from the refine-maintained bitmap by exactly the drift count
+ *     (3 and 16 polygons). So _all used to pass xg_lod_test only because
+ *     the DEMO never called it after refine without... it never passed at
+ *     all: this is a latent bug of the demo 'c' key, found by the D9 probe.
+ *  2. _visible additionally carried a live debug remnant: printf spam, a
+ *     debug dump indexed by iterator_index instead of i, and a bare return
+ *     aborting the sweep after the FIRST cleared polygon - the recorded
+ *     symptom of its own "\todo Big problems, lots of visible polygons are
+ *     not drawn". That early return accidentally shielded _visible from
+ *     defect 1 (it never finished, so it never fully desynced).
+ *
+ * Rebuilt on one body: _all reconstructs the bitmap from the EDGE rule
+ * (exactly xg_lod_test's invariant); _visible = that base minus the
+ * polygons of split-and-invisible nodes (a draw optimisation that is by
+ * design allowed to depart from the edge rule, so do not xg_lod_test
+ * afterwards - check count==bitmap only). */
+static void xglod_update_active_polygons_impl(XGLod* lod, bool visible_only)
 {
-    unsigned int i;              /* loop variable for iteration over the nodes array */
-    unsigned int j;              /* loop variable for iteration over collapsed_polygon_indices of each node */
-    XGNode*      current_node;   /* pointer to the node indexed above */
+    unsigned int i;
+    unsigned int j;
+    unsigned int num_polys = lod->size_active_polygons;
 
-    unsigned int iterator_index; /* index held by iterator above */
+    memset(lod->active_polygons[0], 0, num_polys * sizeof(bool));
+    lod->num_active_polygons = 0;
 
-    for (i = 0 ; i < lod->creator->merge_tree->num_nodes ; i++)
+    /* the edge rule: a polygon is active iff a non-boundary, uncollapsed
+     * half-edge has it as left_face (same invariant xg_lod_test enforces) */
+    for (i = 0 ; i < lod->topology->num_half_edges ; i++)
     {
-	current_node = &lod->creator->merge_tree->nodes[i];
-
-	
-	for (j = 0 ; j < 2 ; j++)
+	if (!lod->topology->half_edges[i].boundary &&
+	    !lod->topology->half_edges[i].collapsed)
 	{
-	    iterator_index = current_node->collapsed_polygon_indices[j];
-	    
-	    if (xg_lod_node_is_split(lod, i))
+	    unsigned int poly = lod->topology->half_edges[i].left_face;
+	    if (poly < num_polys && !lod->active_polygons[0][poly])
 	    {
-		if (lod->active_polygons[0][iterator_index])
-		{
-		    /* nothing to do */
-		}
-		else
-		{
-		    lod->active_polygons[0][iterator_index] = true;
-		    /* printf("active_polygons[%u] set TRUE\n", iterator_index); */
-		    lod->num_active_polygons++;
-		}
+		lod->active_polygons[0][poly] = true;
+		lod->num_active_polygons++;
 	    }
-	    else
+	}
+    }
+
+    if (visible_only)
+    {
+	/* suppress the polygons owned by split, invisible nodes; polygons
+	 * shared with a visible claimant may be over-cleared - inherent to
+	 * the original per-node design, documented, not exercised by the
+	 * library itself */
+	for (i = 0 ; i < lod->creator->merge_tree->num_nodes ; i++)
+	{
+	    if (xg_lod_node_is_split(lod, i) && !xg_lod_node_is_visible(lod, i))
 	    {
-		if (lod->active_polygons[0][iterator_index])
+		for (j = 0 ; j < 2 ; j++)
 		{
-		    lod->active_polygons[0][iterator_index] = false;
-		    /* printf("active_polygons[%u] set FALSE\n", iterator_index); */
-		    lod->num_active_polygons--;
-		}
-		else
-		{
-		    /* nothing to do */
+		    unsigned int poly =
+			lod->creator->merge_tree->nodes[i].collapsed_polygon_indices[j];
+		    if (poly < num_polys && lod->active_polygons[0][poly])
+		    {
+			lod->active_polygons[0][poly] = false;
+			lod->num_active_polygons--;
+		    }
 		}
 	    }
 	}
-    }   
+    }
 }
 
-/*!
-  \brief Update the lod->active_polygons array so that split and active
-  nodes polygons are active ONLY if the node is also visible.
+void xg_lod_update_active_polygons_all(XGLod* lod)
+{
+    xglod_update_active_polygons_impl(lod, false);
+}
 
-  \param lod The lod to update.
-
-  \todo Big problems, lots of visible polygons are not drawn.
-
-  \todo Big section of debug code here.
-*/
 void xg_lod_update_active_polygons_visible(XGLod* lod)
 {
-    unsigned int i;              /* loop variable for iteration over the nodes array */
-    unsigned int j;              /* loop var for collapsed_polygon_indices for each node */
-
-    XGNode*      current_node;   /* pointer to the node indexed above */
-
-    unsigned int iterator_index; /* index held by iterator above */
-    
-    for (i = 0 ; i < lod->creator->merge_tree->num_nodes ; i++)
-    {
-	current_node = &lod->creator->merge_tree->nodes[i];
-	
-	for (j = 0 ; j < 2 ; j++)
-	{
-	    iterator_index = current_node->collapsed_polygon_indices[j];
-	    
-	    if (xg_lod_node_is_split(lod, i) && xg_lod_node_is_visible(lod, i))
-	    {
-		if (!lod->active_polygons[0][iterator_index])
-		{
-		    lod->active_polygons[0][iterator_index] = true;
-		    printf("active_polygons[%u] set TRUE\n", iterator_index);
-		    lod->num_active_polygons++;
-		}
-	    }
-	    else
-	    {
-		if (lod->active_polygons[0][iterator_index])
-		{
-		    /* debug */
-		    printf("node state = %s\n", xg_define_translate(xg_lod_node_state(lod, iterator_index)));
-		    printf("node op = %s\n", xg_define_translate(xg_lod_node_op(lod, iterator_index)));
-		    printf("node vis = %s\n", xg_define_translate(xg_lod_node_visibility(lod, iterator_index)));
-		    
-		    xg_node_print(&lod->creator->merge_tree->nodes[i]);
-		    printf("\n");
-		    /* end debug */
-
-		    lod->active_polygons[0][iterator_index] = false;
-		    printf("active_polygons[%u] set FALSE\n", iterator_index);
-		    lod->num_active_polygons--;
-
-		    /* debug */
-		    return;
-		    /* end debug */
-
-		}
-	    }    
-	}
-    }   
+    xglod_update_active_polygons_impl(lod, true);
 }
 
 /*!

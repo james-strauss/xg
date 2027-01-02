@@ -12,7 +12,7 @@ needs it (silhouette- and cone-based visibility).
 * Home (historical): http://www.onetwenty.org/
 * License: BSD 3-Clause (see `LICENSE`)
 
-The library is ~19,300 lines of C across 27 source files, plus 37 demo
+The library is ~20,000 lines of C across 27 source files, plus 37 demo
 programs under `demos/`.
 
 
@@ -107,26 +107,38 @@ Several demos also have Doxygen documentation; `make docs` builds it using
 `doc/Doxyfile`.
 
 
-Known issues
-------------
+## Project status
+-------------
 
-A full code review of this library, with **empirically reproduced crash
-probes and a ranked fix plan**, lives in:
+This source underwent a full **review-and-repair campaign (sessions
+19-22)**: every finding was first required to *reproduce* against the
+`review-baseline` tag, then fixed with regression probes as the gate.
+The record lives in **`doc/XG-REVIEW.md`** (per-item verdicts) and
+**`doc/FIX-PLAN.md`** (batches + remaining backlog). Headlines:
 
-* **`doc/XG-REVIEW.md`** — the review.
-* **`doc/probes/`** — standalone reproductions of two proven crashes,
-  with a build recipe:
-  * the silhouette subsystem aborts on first use (NULL-list port bug);
-  * splitting the root node of the lowest LOD terminates the process.
+* The once-dead silhouette subsystem is alive and validated against a
+  brute-force oracle; the split-cascade crash family (incl. open-boundary
+  meshes) is closed via a verified-split gate with snapshot/rollback.
+* libXG no longer terminates the host application: every runtime
+  `exit(1)` became a reported error return (`xg_lod_node_split/collapse`
+  are now `bool`); two documented exceptions remain (`stack.c`
+  internals, CLI usage errors).
+* Every allocation checks its result; the library compiles format-clean
+  under `-Wall -Wformat -Wformat-signedness` (`tools/fmtcheck.sh`).
+* The header now matches the library (ghost declarations deleted, real
+  ones promoted); dormant `#if 0` regions triaged, each kept one marked.
+* Honest accounting: of ~20 headline review claims, **11 turned out to
+  be phantoms** and are retracted inline; **6 real bugs** (two latent,
+  found while repairing) are fixed; 2 design calls documented.
+* Known faithful quirk dependency: `clCopyMesh` in Clean3D leaks
+  texcoords/edgeflags (CL-18, proven identical in the original 2007
+  binary); the LSAN-based leak gate whitelists exactly that frame.
 
-Headline findings: the core LOD machinery (merge tree, red-black edge-cost
-queue, topology collapse) works end to end, but three subsystems —
-silhouette, split-upward LOD construction, and everything behind the
-`#if 0` guards — have never executed successfully. See the review for
-details before building on those paths.
-
-
-Portability
+The regression harness is `doc/probes/` (see its README): a silhouette
+oracle probe, a headless SLOD orbit probe (with polygon-bookkeeping
+assertions and full teardown for leak checks), a split-cascade probe on
+four models, and a cone-units/acos anchor — plus 32-bit ASAN/LSAN
+scripts under `tools/`. All green as of session 22.
 -----------
 
 The source is from 2004–2014 and was built as 32-bit Linux / macOS code
@@ -137,8 +149,10 @@ things to expect regardless of platform:
 * The PNG path inherits Clean3D's libpng version-string ABI check; see the
   Clean3D README for the `CLIO_LIBPNG_VERSION` workaround.
 * `red_black_tree.c` / `red_black_tree.h` are third-party (attributed in
-  `LICENSE`); the `-DNDEBUG` build disables the `assert()`s that are their
-  only bounds checks.
+  `LICENSE`) and currently **dead code**: nothing in the library, demos
+  or tools calls the RBTree API (the merge-tree ordering it was vendored
+  for ended up using `XGList`s). Their disposition is an open decision
+  (see FIX-PLAN backlog).
 
 
 Layout
@@ -147,6 +161,13 @@ Layout
     include/    public headers: xg.h, stack.h, red_black_tree.h
     src/        library sources -> libXG.so / libXG.dylib
     demos/      37 example programs
-    doc/        Doxygen config + XG-REVIEW.md (+ probes/)
+    doc/        Doxygen config, XG-REVIEW.md, FIX-PLAN.md, probes/
+    tools/      modern 32-bit build scripts (build32.sh et al.), ASAN/LSAN
+                probe scripts, fmtcheck.sh, mkgeom (test-model generator),
+                silcount, silhouette_tour
     LICENSE     BSD 3-Clause, with third-party attribution
     AUTHORS     James Strauss, Philip Hagen, Nick Lowe
+
+The `tools/*.sh` scripts are the *validated* modern workflow (32-bit,
+against the reconstructed Clean3D); the original `make` flow above is
+the historical one.

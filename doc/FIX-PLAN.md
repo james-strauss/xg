@@ -1,4 +1,54 @@
-# XG Fix Plan — Batch 1: Revive the Silhouette Subsystem
+# XG Fix Plan
+
+## CURRENT STATE (end of session 22): ALL PLANNED BATCHES DONE
+
+Batches 1, 2, 3, 4, 4.5 and 5 are **complete** (details in the historic
+plan below and per-item verdicts in `doc/XG-REVIEW.md`). Post-batch
+housekeeping completed in sessions 22: D2 (every allocation checked),
+D4 (library format-clean, `tools/fmtcheck.sh` gate), D8 (header/library
+drift reconciled), D9 (active-polygon twins merged onto the edge rule —
+fixing a latent demo-`c`-key desync — plus `#if 0` fossil triage).
+
+Tally: 11 review claims retracted as phantoms, 6 real bugs fixed,
+2 design calls kept. libXG no longer calls `exit()` at runtime (two
+documented exceptions: `stack.c` internals, CLI usage errors).
+
+### Remaining (backlog, unranked, each independent)
+
+* **stack.c + red_black_tree disposition** (D3/D7 remainder): stack
+  headline claims turned out phantom (already guarded) — remaining work
+  is pop-empty-vs-node-0 error semantics + delete-or-quarantine decision
+  for the dead third-party `red_black_tree.c`. **Owner decision pending.**
+* **D10 shadow volumes**: fully implemented, never wired into the LOD
+  pipeline — product decision, not a bug.
+* **D5/D6 performance arc**: hoist per-pass work lists into XGLod; then
+  attack O(n²) `xg_lod_test` / refine sweeps / per-frame silhouette
+  list rebuilds. Biggest payoff, needs the probe anchors.
+* **D9-adjacent dedup remaining**: three
+  `xg_topology_get_active_polygons*`-adjacent variants review claim was
+  D9 (handled); no dedup left there.
+* **D12** `xg_lod_test` mutable_lod const-cast tidy-up.
+* **D13** build-flag policy (ASAN/-Wall config first-class).
+* Demo quality: `slodsilhouette.c` glutGet/init ordering; more
+  `mkgeom` variants; `xgshadowvolume.c` vs `xgmshadow.c` naming trap
+  (documented in README).
+* Optional: umbrella `tools/run_all_checks.sh` for probes+fmtcheck+ASAN.
+
+Validation workflow at any time:
+
+    sh tools/build32.sh && sh tools/build_demos32.sh && sh tools/build_slod_probe32.sh
+    for m in rle wrinklehi wrinkle torus; do ./src/build/xg_split_probe data/$m.xgm 100000 | tail -1; done
+    for m in rle wrinklehi; do ./src/build/xg_slod_probe data/$m.xgm | tail -2; done
+    ./src/build/xg_silhouette_probe data/rle.xgm | tail -1   # mismatches=0
+    ./src/build/xg_units_acos_probe                           # B4 PASS
+    sh tools/fmtcheck.sh                                      # format-clean
+    LEAKS=1 sh tools/build_asan_slod_probe.sh "$PWD/data/wrinklehi.xgm"
+
+Historic plan follows, kept verbatim for the record:
+
+---
+
+# Batch 1: Revive the Silhouette Subsystem
 
 **Status: BATCH 1 DONE (session 20).** Commits: ef73721 (P1/A7),
 eebfd7e (P2+P3/A1/A1c/B4/B5/C2), 03ae56d (P5 tooling), P4 (API rename +

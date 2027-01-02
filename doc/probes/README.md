@@ -1,6 +1,12 @@
-# XG crash probes (session 19)
+# XG regression probes (sessions 19-22)
 
-Reproduce the proven crashes documented in `docs/XG-REVIEW.md` (A1, A2).
+Originally standalone reproductions of the proven crashes (A1, A2); now
+the permanent regression harness: every fix batch added assertions and
+these must stay green. Easiest via the scripts:
+`sh tools/build_slod_probe32.sh` then run the binaries in
+`src/build/`; ASAN/LSAN variants `tools/build_asan_silhouette_probe.sh`
+and `tools/build_asan_slod_probe.sh` (with `LEAKS=1` for the leak gate);
+format gate `sh tools/fmtcheck.sh`.
 
 Build (needs libXG.so built from ~/working/xg per session 14, and /tmp/rle.xgm
 from session 18, or any .xgm model):
@@ -44,6 +50,13 @@ Current expectations (post batch-1 + batch-2 fixes):
   texcoords+edgeflags drop; xgm meshes carry colours/normals so those
   don't leak there). Any leak frame NOT named clCopyMesh is a NEW XG
   leak and fails the script (exit 5).
+- xg_slod_probe D9 section (session 22): xg_lod_update_active_polygons_
+  all() must satisfy xg_lod_test's edge-rule invariant exactly;
+  _visible() must clear exactly the split&&invisible node claims;
+  _visible->_all round-trip must stay consistent. (Old code: _visible
+  aborted after its first clear - a debug return; _all used a node-claim
+  rule that mismatched the canonical bitmap by the drift count - the
+  latent demo-'c' desync. Three "D9 ... PASS" lines expected.)
 - xg_units_acos_probe (batch-4 anchor, no model needed): xg_acos
   endpoint clamping + cone units are DEGREES end-to-end
   (asin(1/4)=14.4776deg) + shadow-volume IN/OUT classification.

@@ -1,4 +1,4 @@
-# XG Library — Code Review (session 19)
+# XG Library — Code Review & Repair Register (sessions 19–22)
 
 **Date:** session 19.
 **Scope:** all 27 sources in `~/working/xg/src/` (~17.5 K lines) + `include/xg.h` + `include/cnunit/`.
@@ -7,25 +7,43 @@ plus **live crash reproductions against the built `libXG.so`** using a real `.xg
 (8170 nodes / 1744 polys, `/tmp/rle.xgm`). Line numbers refer to current sources.
 Probe sources: `/tmp/xgtest1.c` (silhouette), `/tmp/xgtest2.c` (root split).
 
-## Fix status (session 20, batch 1)
+## Fix status (final, sessions 20–22)
 
-Batch 1 of `doc/FIX-PLAN.md` is **DONE**: A1 (+ new A1c LEAFROOT bug), A7,
-B4, B5, C2 all FIXED; B1 was a review FALSE POSITIVE (correction below).
-Verified by brute-force-oracle probes + 32-bit ASAN + pixel-identical demo
-re-captures. Subsystem fix commits: ef73721, eebfd7e (A1/A1c/B4/B5/C2),
-P1 ef73721 (A7); new library utility `xg_topology_silhouette_edges()`
-lifted from the demos, which shed their private copies (see FIX-PLAN
-P2.5/P4.5). Everything else below remains OPEN.
+**All planned batches are DONE.** Batch 1 (silhouette revival: A1+A1c,
+A7, B4, B5, C2; commits ef73721, eebfd7e, P2.5/P4/P4.5), Batch 2 (A2
+split-cascade family incl. the open-boundary "honest remainder" and
+latent B8/B9, closed 0551a71), Batch 3 (B3 leaks + CL-18 proven-faithful
+against the original 2007 libCL; A3/A4 retracted, af67266/91ff1fd),
+Batch 4 (cone-unit audit + `xg_acos()`, 5b803f7), Batch 4.5 (C-list
+audit: 6 retractions, C6 fixed, C8 merged, 72c8d85), Batch 5 (every live
+library `exit(1)` → reported error return, ae5d2f1), and the
+post-batch housekeeping sweeps D2+D4 (`9f44eb9`), D8 header-drift
+(`b069690`), D9 polygon-twin merge + `#if 0` triage (`3844a68`,
+`2da0521`).
+
+**Honest tally after the reproduce-before-repair policy:** of ~20
+headline review findings, **11 were phantoms/false positives** (B1, B2,
+A3, A4, C1, C4, C5, C7, C11, C12, and the D9 "jump_collapse_candidate"
+pair), **6 were real and are now fixed** (A1, A2, B3-real-half, C6,
+B8/B9, and the D9 `_all` node-claim-vs-edge-rule desync found while
+merging), plus design calls kept as-is (C9, C10-half) and cleanups
+(C8, D2, D4, D8). Individual verdicts are recorded inline per item.
+
+**Open backlog (small, see FIX-PLAN §"Remaining"):** stack.c error
+semantics + red_black_tree disposition (decision pending), D10
+shadow-volume integration (product decision), D12/D13 tidies, the D5/D6
+performance arc, and demo-quality nits.
 
 ## Scorecard
 
-| Severity | Count | Headline |
+| Severity | Final adjudication | Status |
 |---|---|---|
-| 🔴 Crash / abort (proven) | 7 → 5 | silhouette dead on arrival; split cascade (A2); A3/A4 RETRACTED s21 |
-| 🔴 Memory corruption (latent) | 5 → 4 | B1/B2 RETRACTED s21; B7-B9 real (session 20-21); real B3 leaks fixed |
-| 🟠 Logic errors | ~12 → 2 real + 6 retracted | FIXED: C2 (B1), C6, C8-cleanup; C3 dup of A2; C1/C4/C5/C7/C11/C12 false positives (s21) |
-| 🟡 Robustness/quality | ~25 | `exit(1)` everywhere, unchecked `CL_MALLOC`, unit confusion, perf hotspots |
-| ⚪ Design/dead code | ~15 | 11 declared-but-undefined functions, stale camelCase API, `#if 0` blocks |
+| 🔴 Crash / abort (proven) | 7 claimed → 3 real (A1, A2, A6-via-TECC) | ALL FIXED s20-21; A3/A4/A5-class extras RETRACTED |
+| 🔴 Memory corruption (latent) | 5 claimed → B8/B9 + D9-desync real | ALL FIXED (B8/B9 s21; D9 s22); B1/B2 RETRACTED |
+| 🟠 Logic errors | ~12 claimed → C2, C6 real (+C8 dup) | FIXED; 6 RETRACTED (C1/C4/C5/C7/C11/C12) |
+| 🟡 Robustness/quality | ~25 claimed | exit(1) swept (s21), allocations checked + formats clean (s22); D-list tail = backlog |
+| ⚪ Design/dead code | drift claims | header↔library reconciled (D8, s22); `#if 0` triaged (D9, s22); 28 fossils deleted, 18 parked+marked |
+| **Scorecard** | **11 phantoms, 6 real finds, 2 design calls** | all verdicts inline; reproduce-before-repair enforced s21+ |
 
 ---
 
@@ -562,12 +580,23 @@ yields NULL-store segfaults instead of diagnostics.
     is the risk surface) — worth a lighter pass for the same NULL-list pattern before
     advertising them.
 
-**Bottom line:** the core LOD machinery (merge tree, RB-tree cost ordering, topology
-collapse) is coherent and demonstrably works end-to-end (the viewer chain renders), but
-three whole subsystems — **silhouette, split-upward LOD construction, and everything
-behind the disabled guards** — have never executed successfully, and the codebase's own
-commented-out alternatives admit it. The proven issues are concentrated exactly where
-the `#if 0`s are.
+**Bottom line (as drafted in session 19 — SUPERSEDED by sessions 20-22,
+see "Fix status" above):** the core LOD machinery (merge tree, RB-tree
+cost ordering, topology collapse) is coherent and demonstrably works
+end-to-end (the viewer chain renders), but three whole subsystems —
+**silhouette, split-upward LOD construction, and everything behind the
+disabled guards** — have never executed successfully, and the codebase's
+own commented-out alternatives admit it. The proven issues are
+concentrated exactly where the `#if 0`s are.
+
+*Session-22 status of that paragraph:* silhouette is alive and
+oracle-validated; split-upward LOD construction runs behind a
+verified-split gate (and refuses gracefully where the 2007 algorithm
+cannot proceed, e.g. open-boundary trees); the `#if 0` guards were
+triaged (28 debug fossils deleted, 18 alternatives kept and marked);
+the RB-tree turned out to be dead code. The session-19 reproduction
+below is preserved as the historical record — for current expectations
+see `doc/probes/README.md`.
 
 ## Reproduction appendix
 
